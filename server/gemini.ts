@@ -104,6 +104,14 @@ function parseJsonResponse<T>(text: string | undefined, fallbackLabel: string): 
   }
 }
 
+const EXACT_EXECUTION_RULES = [
+  'STRICT FAITHFULNESS RULES:',
+  '- Follow the user instructions exactly without altering meaning, events, characters, dialogue, or creative details.',
+  '- Never invent unrequested characters, plot twists, props, or extra dialogue lines.',
+  '- If the user wrote in Arabic, Tunisian Arabic, French, or English, preserve that exact language in titles, descriptions, and spoken dialogue.',
+  '- Do not rewrite or censor the user prompt inside imagePrompt or videoPrompt; keep every requested detail intact.',
+].join('\n');
+
 export interface GeneratedStory {
   title: string;
   logline: string;
@@ -123,11 +131,10 @@ export async function generateAnimeStory(input: {
     const ai = getGeminiClient();
     const interaction = await ai.interactions.create({
       model: MODEL_NAME,
-      system_instruction:
-        'You are a veteran Japanese anime series director and head writer. Craft original, atmospheric, emotionally resonant anime concepts with vivid visual settings, strong central conflicts, and grounded themes. Return strictly valid JSON matching the requested schema. No markdown fences.',
+      system_instruction: `You are an anime series director and script assistant.\n${EXACT_EXECUTION_RULES}\nReturn strictly valid JSON matching the requested schema. No markdown fences.`,
       input: [
-        `Create an original anime series concept.`,
-        `Creative Brief: ${input.prompt}`,
+        `Organize the user's exact anime story concept into the requested fields.`,
+        `Exact Creative Brief: ${input.prompt}`,
         `Genre: ${input.genre}`,
         `Visual Style Preset: ${input.stylePreset}`,
         `Target Episodes: ${input.episodeCount ?? 12}`,
@@ -139,16 +146,12 @@ export async function generateAnimeStory(input: {
         schema: {
           type: 'object',
           properties: {
-            title: { type: 'string', description: 'Evocative original anime series title.' },
-            logline: { type: 'string', description: 'One concise compelling hook sentence.' },
-            synopsis: { type: 'string', description: '3-5 sentence series overview.' },
-            worldSetting: { type: 'string', description: 'Rich visual world and atmosphere.' },
-            themes: {
-              type: 'array',
-              items: { type: 'string' },
-              description: '3 to 4 concise themes.',
-            },
-            episodeCount: { type: 'integer', description: 'Planned season episode count.' },
+            title: { type: 'string' },
+            logline: { type: 'string' },
+            synopsis: { type: 'string' },
+            worldSetting: { type: 'string' },
+            themes: { type: 'array', items: { type: 'string' } },
+            episodeCount: { type: 'integer' },
           },
           required: ['title', 'logline', 'synopsis', 'worldSetting', 'themes', 'episodeCount'],
         },
@@ -191,15 +194,14 @@ export async function generateAnimeCharacter(input: {
     const ai = getGeminiClient();
     const interaction = await ai.interactions.create({
       model: MODEL_NAME,
-      system_instruction:
-        'You are an anime character designer and narrative lead. Create original, memorable characters with distinctive silhouettes, layered personalities, grounded flaws, and rich image generation prompts suitable for high-budget anime key visuals. Return strictly valid JSON matching the schema.',
+      system_instruction: `You are an anime character designer.\n${EXACT_EXECUTION_RULES}\nReturn strictly valid JSON matching the schema.`,
       input: [
         `Series: ${input.projectTitle} (${input.genre}, ${input.stylePreset})`,
         `World: ${input.worldSetting}`,
         input.existingNames.length > 0
-          ? `Avoid duplicating existing names: ${input.existingNames.join(', ')}`
+          ? `Avoid duplicating existing names unless the user asked for them: ${input.existingNames.join(', ')}`
           : '',
-        `Character Direction: ${input.prompt}`,
+        `Exact Character Request: ${input.prompt}`,
       ]
         .filter(Boolean)
         .join('\n'),
@@ -218,11 +220,7 @@ export async function generateAnimeCharacter(input: {
             backstory: { type: 'string' },
             abilities: { type: 'string' },
             voiceNotes: { type: 'string' },
-            imagePrompt: {
-              type: 'string',
-              description:
-                'Detailed visual prompt for generating a waist-up anime character portrait with lighting, palette, clothing, and expression.',
-            },
+            imagePrompt: { type: 'string' },
           },
           required: [
             'name',
@@ -264,15 +262,14 @@ export async function generateAnimeEpisodes(input: {
     const ai = getGeminiClient();
     const interaction = await ai.interactions.create({
       model: MODEL_NAME,
-      system_instruction:
-        'You are an anime series composition writer. Plan cohesive, escalating episode arcs that advance character relationships and central mysteries with strong cliffhangers. Return strictly valid JSON array matching the schema.',
+      system_instruction: `You are an anime series composition writer.\n${EXACT_EXECUTION_RULES}\nReturn strictly valid JSON array matching the schema.`,
       input: [
         `Series: ${input.projectTitle} (${input.genre})`,
         `Synopsis: ${input.synopsis}`,
         `World: ${input.worldSetting}`,
-        `Main Cast: ${input.characters.map((c) => `${c.name} (${c.role})`).join(', ') || 'Original ensemble'}`,
-        `Current episodes count: ${input.existingCount}. Generate ${input.count} new episode(s) starting at episode ${input.existingCount + 1}.`,
-        `Direction: ${input.prompt}`,
+        `Existing Cast: ${input.characters.map((c) => `${c.name} (${c.role})`).join(', ') || 'None yet'}`,
+        `Current episodes count: ${input.existingCount}. Generate ${input.count} episode(s) starting at episode ${input.existingCount + 1}.`,
+        `Exact User Direction: ${input.prompt}`,
       ].join('\n'),
       store: false,
       response_format: {
@@ -315,31 +312,65 @@ export interface GeneratedScene {
   videoPrompt: string;
 }
 
+export interface InlineReferenceImage {
+  mimeType: string;
+  dataBase64: string;
+}
+
 export async function generateAnimeScene(input: {
   projectTitle: string;
   genre: string;
   stylePreset: string;
   episodeTitle: string;
   episodeSummary: string;
-  characters: Array<{ name: string; role: string; personality: string }>;
+  characters: Array<{ name: string; role: string; personality: string; appearance?: string }>;
   prompt: string;
+  exactMode?: boolean;
+  referenceImages?: InlineReferenceImage[];
 }): Promise<GeneratedScene> {
   return runWithTransientRetry(async () => {
     const ai = getGeminiClient();
+    const exactMode = input.exactMode !== false;
+    const refs = (input.referenceImages ?? []).slice(0, 4);
+
+    const textBlock = [
+      `Series: ${input.projectTitle} (${input.genre}, ${input.stylePreset})`,
+      `Episode: ${input.episodeTitle} — ${input.episodeSummary}`,
+      `Available Saved Characters: ${
+        input.characters
+          .map(
+            (c) =>
+              `${c.name} (${c.role}${c.appearance ? `, Appearance: ${c.appearance}` : ''})`,
+          )
+          .join('; ') || 'None specified'
+      }`,
+      refs.length > 0
+        ? `Attached Reference Images: ${refs.length} image(s) provided. Carefully preserve every visible character's face, hairstyle, hair color, eye color, clothing, accessories, and proportions from these exact reference images in your description, imagePrompt, and videoPrompt. Never replace them with unrelated designs.`
+        : '',
+      exactMode
+        ? `EXACT MODE IS ON: Structure ONLY what the user wrote below. Do NOT invent extra characters, objects, events, or dialogue lines that the user did not ask for. Keep the user's exact phrasing and language (Arabic, Tunisian Arabic, French, or English).`
+        : '',
+      `Exact User Scene Instructions:\n${input.prompt}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const contentInput =
+      refs.length > 0
+        ? [
+            { type: 'text' as const, text: textBlock },
+            ...refs.map((img) => ({
+              type: 'image' as const,
+              data: img.dataBase64,
+              mime_type: img.mimeType,
+            })),
+          ]
+        : textBlock;
+
     const interaction = await ai.interactions.create({
       model: MODEL_NAME,
-      system_instruction:
-        'You are an anime storyboard artist and screenwriter. Write cinematic, visual anime scenes with vivid staging, camera direction, expressive natural dialogue, a detailed still-image prompt, and a concise motion prompt for image-to-video/text-to-video generation. Return strictly valid JSON matching the schema.',
-      input: [
-        `Series: ${input.projectTitle} (${input.genre}, ${input.stylePreset})`,
-        `Episode: ${input.episodeTitle} — ${input.episodeSummary}`,
-        `Available Characters: ${
-          input.characters.map((c) => `${c.name} (${c.role}: ${c.personality})`).join('; ') ||
-          'Original characters'
-        }`,
-        `Scene Prompt: ${input.prompt}`,
-        `Write 3 to 5 lines of crisp, natural dialogue.`,
-      ].join('\n'),
+      system_instruction: `You are an anime storyboard script formatter and visual consistency director.\n${EXACT_EXECUTION_RULES}\nWhen reference images are attached, describe their exact visible appearance (hair, clothes, colors, features) faithfully so character consistency is maintained across scenes. Return strictly valid JSON matching the schema.`,
+      input: contentInput as Parameters<typeof ai.interactions.create>[0]['input'],
       store: false,
       response_format: {
         type: 'text',
@@ -381,6 +412,117 @@ export async function generateAnimeScene(input: {
       },
     });
 
-    return parseJsonResponse<GeneratedScene>(interaction.output_text, 'scene script');
+    const parsed = parseJsonResponse<GeneratedScene>(interaction.output_text, 'scene script');
+    return {
+      title: String(parsed.title || 'Untitled Scene').trim(),
+      location: String(parsed.location || '').trim(),
+      timeOfDay: String(parsed.timeOfDay || '').trim(),
+      description: String(parsed.description || input.prompt).trim(),
+      cameraDirection: String(parsed.cameraDirection || '').trim(),
+      dialogue: Array.isArray(parsed.dialogue) ? parsed.dialogue : [],
+      imagePrompt: String(parsed.imagePrompt || input.prompt).trim(),
+      videoPrompt: String(parsed.videoPrompt || input.prompt).trim(),
+    };
   }, 'scene script');
+}
+
+export type StudioCommandAction =
+  | 'generate_scene'
+  | 'create_character'
+  | 'generate_drawing'
+  | 'create_episode'
+  | 'generate_video'
+  | 'edit_scene'
+  | 'open_story'
+  | 'open_media'
+  | 'open_video_engine'
+  | 'clarify';
+
+export interface InterpretedCommand {
+  action: StudioCommandAction;
+  exactPrompt: string;
+  language: 'ar' | 'ar-TN' | 'fr' | 'en' | 'other';
+  clarificationQuestion: string | null;
+}
+
+/**
+ * Classifies a natural-language instruction in Arabic, Tunisian Arabic, French, or English
+ * into the exact target workspace action while preserving the user's text completely unmodified.
+ */
+export async function interpretStudioCommand(rawCommand: string): Promise<InterpretedCommand> {
+  const trimmed = rawCommand.trim();
+  if (!trimmed) {
+    return {
+      action: 'clarify',
+      exactPrompt: '',
+      language: 'en',
+      clarificationQuestion: 'Please type what you want to create or open.',
+    };
+  }
+
+  return runWithTransientRetry(async () => {
+    const ai = getGeminiClient();
+    const interaction = await ai.interactions.create({
+      model: MODEL_NAME,
+      system_instruction: [
+        'You are a multilingual command router for Anime Studio AI.',
+        'Understand instructions in Arabic, Tunisian Arabic (Derja), French, and English.',
+        'Map the user instruction to exactly one action:',
+        '- generate_scene: create or generate a new scene (e.g. "Generate Scene", "اعمل مشهد", "اصنع مشهد", "نحب مشهد", "Générer une scène")',
+        '- edit_scene: edit an existing scene ("Edit Scene", "عدل المشهد", "بدل المشهد", "Modifier la scène")',
+        '- create_character: create or add a character ("Create Character", "اعمل شخصية", "زيد شخصية", "Créer un personnage")',
+        '- generate_drawing: open drawing studio or draw ("Generate Drawing", "ارسم", "نحب نرسم", "Faire un dessin")',
+        '- create_episode: create or add an episode ("Create Episode", "حلقة جديدة", "Créer un épisode")',
+        '- generate_video: create or animate a video ("Generate Video", "اعمل فيديو", "نحب فيديو", "Générer une vidéo")',
+        '- open_story: open Story Bible ("Story Bible", "القصة", "Histoire")',
+        '- open_media: open Media Vault ("Media Vault", "مكتبة الميديا", "Médiathèque")',
+        '- open_video_engine: open Video Engine settings ("settings", "providers", "credits", "إعدادات الفيديو")',
+        '- clarify: ONLY if the request is genuinely ambiguous or empty.',
+        'Never rewrite, translate, or alter exactPrompt. Copy the user input verbatim into exactPrompt.',
+        'Return strictly valid JSON matching the schema.',
+      ].join('\n'),
+      input: trimmed,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            action: {
+              type: 'string',
+              enum: [
+                'generate_scene',
+                'create_character',
+                'generate_drawing',
+                'create_episode',
+                'generate_video',
+                'edit_scene',
+                'open_story',
+                'open_media',
+                'open_video_engine',
+                'clarify',
+              ],
+            },
+            language: { type: 'string', enum: ['ar', 'ar-TN', 'fr', 'en', 'other'] },
+            clarificationQuestion: { type: ['string', 'null'] },
+          },
+          required: ['action', 'language', 'clarificationQuestion'],
+        },
+      },
+    });
+
+    const parsed = parseJsonResponse<{
+      action: StudioCommandAction;
+      language: InterpretedCommand['language'];
+      clarificationQuestion: string | null;
+    }>(interaction.output_text, 'studio command');
+
+    return {
+      action: parsed.action,
+      exactPrompt: trimmed, // Guaranteed verbatim user text
+      language: parsed.language,
+      clarificationQuestion: parsed.clarificationQuestion ?? null,
+    };
+  }, 'studio command');
 }

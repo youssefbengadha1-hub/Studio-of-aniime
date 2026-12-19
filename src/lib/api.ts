@@ -4,8 +4,36 @@ import type {
   AnimeProject,
   AnimeScene,
   Capabilities,
+  MediaAsset,
   StudioWorkspace,
+  VideoEngineSettings,
+  VideoProviderAttempt,
+  VideoProviderId,
+  VideoProviderStatus,
+  VideoRenderJob,
+  VideoRenderStatus,
 } from '../types';
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  attemptedProviders?: VideoProviderAttempt[];
+  job?: VideoRenderJob;
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    attemptedProviders?: VideoProviderAttempt[],
+    job?: VideoRenderJob,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.attemptedProviders = attemptedProviders;
+    this.job = job;
+  }
+}
 
 async function requestJson<T>(
   url: string,
@@ -40,7 +68,12 @@ async function requestJson<T>(
         (res.status === 504
           ? 'The request timed out while waiting for the API. Please try again.'
           : `Request failed with status ${res.status}.`);
-      throw new Error(msg);
+      const code = typeof data.code === 'string' ? data.code : undefined;
+      const attemptedProviders = Array.isArray(data.attemptedProviders)
+        ? (data.attemptedProviders as VideoProviderAttempt[])
+        : undefined;
+      const job = data.job && typeof data.job === 'object' ? (data.job as VideoRenderJob) : undefined;
+      throw new ApiError(msg, res.status, code, attemptedProviders, job);
     }
     return data as T;
   } catch (err) {
@@ -132,6 +165,25 @@ export const api = {
     return requestJson(`/api/scenes/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
+  saveMediaAsset(
+    asset: Partial<MediaAsset> & { projectId: string; url: string },
+  ): Promise<MediaAsset> {
+    if (asset.id) {
+      return requestJson(`/api/media/assets/${encodeURIComponent(asset.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(asset),
+      });
+    }
+    return requestJson('/api/media/assets', {
+      method: 'POST',
+      body: JSON.stringify(asset),
+    });
+  },
+
+  deleteMediaAsset(id: string): Promise<{ ok: boolean }> {
+    return requestJson(`/api/media/assets/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
   generateStory(payload: {
     prompt: string;
     genre: string;
@@ -204,8 +256,15 @@ export const api = {
     stylePreset: string;
     episodeTitle: string;
     episodeSummary: string;
-    characters: Array<{ name: string; role: string; personality: string }>;
+    characters: Array<{
+      name: string;
+      role: string;
+      personality: string;
+      appearance?: string;
+    }>;
     prompt: string;
+    exactMode?: boolean;
+    referenceImageUrls?: string[];
   }): Promise<{
     title: string;
     location: string;
@@ -219,6 +278,28 @@ export const api = {
     return requestJson('/api/gemini/scene', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+
+  interpretCommand(command: string): Promise<{
+    action:
+      | 'generate_scene'
+      | 'create_character'
+      | 'generate_drawing'
+      | 'create_episode'
+      | 'generate_video'
+      | 'edit_scene'
+      | 'open_story'
+      | 'open_media'
+      | 'open_video_engine'
+      | 'clarify';
+    exactPrompt: string;
+    language: 'ar' | 'ar-TN' | 'fr' | 'en' | 'other';
+    clarificationQuestion: string | null;
+  }> {
+    return requestJson('/api/gemini/command', {
+      method: 'POST',
+      body: JSON.stringify({ command }),
     });
   },
 
@@ -240,17 +321,157 @@ export const api = {
   startVideoJob(payload: {
     name: string;
     prompt: string;
-    aspectRatio: '16:9' | '9:16' | '1:1';
+    mode?: 'text-to-video' | 'image-to-video';
+    style?: 'Anime' | 'Manga' | 'Cinematic' | 'Exact';
+    aspectRatio?: '16:9' | '9:16' | '1:1';
     durationSeconds?: number;
     resolution?: '480p' | '720p';
+    imageUrl?: string | null;
+    preferredProvider?: VideoProviderId;
     projectId: string;
-    targetType: 'scene' | 'project';
+    episodeId?: string | null;
+    targetType: 'scene' | 'project' | 'character' | 'episode';
     targetId: string;
-  }): Promise<{ jobId: string; status: string }> {
+  }): Promise<{
+    jobId: string;
+    provider: VideoProviderId;
+    status: VideoRenderStatus;
+    fallbackUsed: boolean;
+    attemptedProviders: VideoProviderAttempt[];
+    job: VideoRenderJob;
+  }> {
     return requestJson('/api/media/video', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  pollVideoJob(jobId: string): Promise<{
+    status: VideoRenderStatus;
+    url?: string;
+    storage?: 'blob' | 'local' | 'external';
+    provider?: VideoProviderId;
+    fallbackUsed?: boolean;
+    error?: string;
+    job: VideoRenderJob;
+    mediaAsset?: MediaAsset;
+  }> {
+    return requestJson(`/api/video-jobs/${encodeURIComponent(jobId)}`);
+  },
+
+  listVideoJobs(projectId?: string): Promise<VideoRenderJob[]> {
+    const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+    return requestJson(`/api/video-jobs${qs}`);
+  },
+
+  attachVideoSource(payload: {
+    projectId: string;
+    targetType: 'project' | 'character' | 'episode' | 'scene';
+    targetId: string;
+    title?: string;
+    prompt?: string;
+    url: string;
+    source: 'upload' | 'external';
+    storage: 'blob' | 'local' | 'external';
+  }): Promise<{ job: VideoRenderJob; mediaAsset: MediaAsset }> {
+    return requestJson('/api/video-jobs/attach', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getVideoEngineSettings(): Promise<{
+    settings: VideoEngineSettings;
+    providers: VideoProviderStatus[];
+    capabilities: Capabilities;
+  }> {
+    return requestJson('/api/video-engine/settings');
+  },
+
+  saveVideoEngineSettings(settings: Omit<VideoEngineSettings, 'updatedAt'>): Promise<{
+    settings: VideoEngineSettings;
+    providers: VideoProviderStatus[];
+    capabilities: Capabilities;
+  }> {
+    return requestJson('/api/video-engine/settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    });
+  },
+
+  testVideoProvider(providerId: VideoProviderId): Promise<{
+    provider: VideoProviderId;
+    configured: boolean;
+    status: VideoProviderStatus['lastHealthStatus'];
+    message: string;
+    checkedAt: string;
+    creditsRemaining?: number | null;
+    creditsLabel?: string | null;
+    accountTier?: string | null;
+  }> {
+    return requestJson(`/api/video-engine/test/${encodeURIComponent(providerId)}`, {
+      method: 'POST',
+    });
+  },
+
+  getVideoCredits(): Promise<{
+    providers: VideoProviderStatus[];
+    capabilities: Capabilities;
+    checkedAt: string;
+  }> {
+    return requestJson('/api/video-engine/credits');
+  },
+
+  uploadImage(payload: {
+    dataBase64: string;
+    folder?: 'characters' | 'scenes' | 'projects';
+  }): Promise<{ url: string; storage: 'blob' | 'local'; mime: string }> {
+    return requestJson(
+      '/api/uploads/image',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      90_000,
+    );
+  },
+
+  async uploadVideo(
+    file: File,
+    folder: 'scenes' | 'characters' | 'episodes' | 'projects' = 'scenes',
+  ): Promise<{ url: string; storage: 'blob' | 'local'; mime: string }> {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 180_000);
+    try {
+      const contentType =
+        file.type === 'video/webm' || file.type === 'video/quicktime' || file.type === 'video/mp4'
+          ? file.type
+          : 'application/octet-stream';
+      const res = await fetch(`/api/uploads/video?folder=${encodeURIComponent(folder)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': contentType },
+        body: file,
+        signal: controller.signal,
+      });
+      const text = await res.text();
+      let data: Record<string, unknown> = {};
+      if (text) {
+        try {
+          data = JSON.parse(text) as Record<string, unknown>;
+        } catch {
+          data = {};
+        }
+      }
+      if (!res.ok) {
+        throw new ApiError(
+          typeof data.error === 'string' ? data.error : `Video upload failed (${res.status}).`,
+          res.status,
+        );
+      }
+      return data as { url: string; storage: 'blob' | 'local'; mime: string };
+    } finally {
+      window.clearTimeout(timer);
+    }
   },
 
   checkMediaStatus(
@@ -262,6 +483,119 @@ export const api = {
     return requestJson(`/api/media/status/${type}/${encodeURIComponent(jobId)}?${qs}`);
   },
 };
+
+export const ALLOWED_IMAGE_EXTENSIONS = /\.(jpe?g|png|webp)$/i;
+export const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+export const MAX_IMAGE_FILE_BYTES = 8 * 1024 * 1024;
+
+export function isValidImageFile(file: File): { ok: boolean; error?: string } {
+  const mime = (file.type || '').toLowerCase();
+  const hasAllowedMime = mime ? ALLOWED_IMAGE_MIME_TYPES.has(mime) : false;
+  const hasAllowedExt = ALLOWED_IMAGE_EXTENSIONS.test(file.name || '');
+  if (!hasAllowedMime && !hasAllowedExt) {
+    return {
+      ok: false,
+      error: 'Unsupported file type. Please choose a JPG, JPEG, PNG, or WEBP image.',
+    };
+  }
+  if (file.size === 0) {
+    return { ok: false, error: 'Selected image file is empty.' };
+  }
+  if (file.size > MAX_IMAGE_FILE_BYTES * 2) {
+    return {
+      ok: false,
+      error: 'Image is too large (max 16 MB before optimization). Please choose a smaller image.',
+    };
+  }
+  return { ok: true };
+}
+
+export const ALLOWED_VIDEO_EXTENSIONS = /\.(mp4|webm|mov)$/i;
+export const ALLOWED_VIDEO_MIME_TYPES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+export const MAX_VIDEO_FILE_BYTES = 50 * 1024 * 1024;
+
+export function isValidVideoFile(file: File): { ok: boolean; error?: string } {
+  const mime = (file.type || '').toLowerCase();
+  const hasAllowedMime = mime ? ALLOWED_VIDEO_MIME_TYPES.has(mime) : false;
+  const hasAllowedExt = ALLOWED_VIDEO_EXTENSIONS.test(file.name || '');
+  if (!hasAllowedMime && !hasAllowedExt) {
+    return {
+      ok: false,
+      error: 'Unsupported video type. Please choose an MP4, WebM, or MOV file.',
+    };
+  }
+  if (file.size === 0) {
+    return { ok: false, error: 'Selected video file is empty.' };
+  }
+  if (file.size > MAX_VIDEO_FILE_BYTES) {
+    return {
+      ok: false,
+      error: 'Video exceeds the 50 MB upload limit. Please select a smaller clip.',
+    };
+  }
+  return { ok: true };
+}
+
+export function isAllowedMediaUrlInput(url: string): boolean {
+  return (
+    url.startsWith('https://') ||
+    url.startsWith('http://') ||
+    url.startsWith('/src/assets/') ||
+    url.startsWith('/api/uploads/')
+  );
+}
+
+/**
+ * Reads a user-selected JPG/JPEG/PNG/WEBP File into a base64 data URL.
+ * Large camera photos from Android/iPhone are resized to max 1600px so uploads stay fast and reliable.
+ */
+export async function readAndOptimizeImageFile(file: File): Promise<string> {
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Could not read the selected image file.'));
+    };
+    reader.onerror = () => reject(new Error('Failed to read image file from device.'));
+    reader.readAsDataURL(file);
+  });
+
+  // Keep files <= 2.5 MB unmodified when possible for maximum fidelity
+  if (file.size <= 2.5 * 1024 * 1024) {
+    return rawDataUrl;
+  }
+
+  // Downscale large high-MP mobile camera images safely using Canvas
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not decode image for resizing.'));
+      el.src = rawDataUrl;
+    });
+
+    const maxDim = 1600;
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return rawDataUrl;
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const outMime = file.type === 'image/png' ? 'image/png' : 'image/webp';
+    const optimized = canvas.toDataURL(outMime, 0.88);
+    if (optimized && optimized.startsWith('data:image/')) {
+      return optimized;
+    }
+    return rawDataUrl;
+  } catch {
+    return rawDataUrl;
+  }
+}
 
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });

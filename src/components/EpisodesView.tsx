@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Download,
+  Film,
   Loader2,
   Plus,
   Sparkles,
@@ -13,8 +16,12 @@ import {
   type AnimeEpisode,
   type AnimeProject,
   type AnimeScene,
+  type MediaAsset,
+  type VideoRenderJob,
 } from '../types';
 import { api, buildEpisodeScriptMarkdown, downloadTextFile } from '../lib/api';
+import { VideoActionPanel } from './VideoActionPanel';
+import type { PreviewItem } from './PreviewModal';
 
 interface EpisodesViewProps {
   project: AnimeProject;
@@ -24,6 +31,10 @@ interface EpisodesViewProps {
   onEpisodeSaved: (episode: AnimeEpisode) => void;
   onEpisodeDeleted: (id: string) => void;
   onOpenEpisodeScenes: (episodeId: string) => void;
+  onMediaSaved?: (asset: MediaAsset) => void;
+  onRenderJobUpdated?: (job: VideoRenderJob) => void;
+  onOpenVideoEngine?: () => void;
+  onPreview: (item: PreviewItem) => void;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
 
@@ -35,6 +46,10 @@ export function EpisodesView({
   onEpisodeSaved,
   onEpisodeDeleted,
   onOpenEpisodeScenes,
+  onMediaSaved,
+  onRenderJobUpdated,
+  onOpenVideoEngine,
+  onPreview,
   onNotify,
 }: EpisodesViewProps) {
   const [aiPrompt, setAiPrompt] = useState('');
@@ -43,11 +58,37 @@ export function EpisodesView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<Partial<AnimeEpisode> | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [videoOpenId, setVideoOpenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setEditingId(null);
+    setEditDraft(null);
+    setConfirmDeleteId(null);
+    setVideoOpenId(null);
+  }, [project.id]);
 
   const ordered = useMemo(
     () => [...episodes].sort((a, b) => a.episodeNumber - b.episodeNumber),
     [episodes],
   );
+
+  async function handleReorder(index: number, direction: -1 | 1) {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= ordered.length) return;
+    const current = ordered[index];
+    const swap = ordered[targetIndex];
+    try {
+      const [savedA, savedB] = await Promise.all([
+        api.saveEpisode({ ...current, episodeNumber: swap.episodeNumber }),
+        api.saveEpisode({ ...swap, episodeNumber: current.episodeNumber }),
+      ]);
+      onEpisodeSaved(savedA);
+      onEpisodeSaved(savedB);
+      onNotify(`Moved "${current.title}" to Episode ${swap.episodeNumber}.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Reorder failed.', 'error');
+    }
+  }
 
   async function handleGenerateArc() {
     setGenerating(true);
@@ -196,6 +237,37 @@ export function EpisodesView({
         </div>
       </section>
 
+      {/* Series Cast (uploaded & generated characters linked to this project) */}
+      {characters.length > 0 && (
+        <section className="rounded-xl border border-white/[0.08] bg-[#11131C] px-5 py-3.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="shrink-0 text-xs font-medium text-[#8E96B2]">
+              Project Cast ({characters.length}):
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {characters.map((c) => (
+                <div
+                  key={c.id}
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#0B0D15] py-1 pl-1 pr-2.5 text-xs"
+                >
+                  <div className="h-6 w-6 shrink-0 overflow-hidden rounded-md bg-[#181B28]">
+                    {c.imageUrl ? (
+                      <img src={c.imageUrl} alt={c.name} className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold text-[#9B8CFF]">
+                        {c.name.slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                  </div>
+                  <span className="font-medium text-[#E8EAF3]">{c.name}</span>
+                  {c.role && <span className="text-[11px] text-[#7D86A6]">{c.role}</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Episode List */}
       {ordered.length === 0 ? (
         <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#11131C]/50 px-6 py-16 text-center">
@@ -206,7 +278,7 @@ export function EpisodesView({
         </div>
       ) : (
         <div className="divide-y divide-white/[0.07] overflow-hidden rounded-xl border border-white/[0.08] bg-[#11131C]">
-          {ordered.map((ep) => {
+          {ordered.map((ep, idx) => {
             const epScenes = scenes.filter((s) => s.episodeId === ep.id);
             const isEditing = editingId === ep.id && editDraft;
 
@@ -295,9 +367,56 @@ export function EpisodesView({
                       <p className="max-w-3xl text-sm leading-relaxed text-[#9CA3BD]">
                         {ep.summary || 'Outline summary not written yet.'}
                       </p>
+                      {(() => {
+                        const epCharIds = new Set(
+                          epScenes.flatMap((s) => s.characterIds ?? []),
+                        );
+                        const epCast = characters.filter((c) => epCharIds.has(c.id));
+                        if (epCast.length === 0) return null;
+                        return (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {epCast.map((c) => (
+                              <span
+                                key={c.id}
+                                className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0B0D15] px-2 py-0.5 text-[11px] text-[#C7CDE6]"
+                              >
+                                {c.imageUrl && (
+                                  <img
+                                    src={c.imageUrl}
+                                    alt=""
+                                    className="h-3.5 w-3.5 rounded-sm object-cover"
+                                  />
+                                )}
+                                {c.name}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => handleReorder(idx, -1)}
+                          aria-label={`Move Episode ${ep.episodeNumber} up`}
+                          className="inline-flex h-8 w-7 items-center justify-center rounded-md border border-white/[0.08] text-[#9CA3BD] hover:bg-white/[0.06] hover:text-white disabled:opacity-30"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === ordered.length - 1}
+                          onClick={() => handleReorder(idx, 1)}
+                          aria-label={`Move Episode ${ep.episodeNumber} down`}
+                          className="inline-flex h-8 w-7 items-center justify-center rounded-md border border-white/[0.08] text-[#9CA3BD] hover:bg-white/[0.06] hover:text-white disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
                       <select
                         value={ep.status}
                         onChange={(e) =>
@@ -344,6 +463,19 @@ export function EpisodesView({
 
                       <button
                         type="button"
+                        onClick={() => setVideoOpenId((prev) => (prev === ep.id ? null : ep.id))}
+                        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          videoOpenId === ep.id || ep.videoUrl
+                            ? 'border-[#3B82F6]/45 bg-[#3B82F6]/15 text-[#BFDBFE] hover:bg-[#3B82F6]/25'
+                            : 'border-white/[0.1] text-[#C7CDE6] hover:bg-white/[0.06] hover:text-white'
+                        }`}
+                      >
+                        <Film className="h-3.5 w-3.5" />
+                        {ep.videoUrl ? 'Video Ready' : 'Video'}
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => onOpenEpisodeScenes(ep.id)}
                         className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#3B82F6]/20 px-3 py-1.5 text-xs font-medium text-[#BFDBFE] hover:bg-[#3B82F6]/30"
                       >
@@ -370,6 +502,41 @@ export function EpisodesView({
                         </button>
                       )}
                     </div>
+                  </div>
+                )}
+
+                {!isEditing && videoOpenId === ep.id && (
+                  <div className="mt-4">
+                    <VideoActionPanel
+                      compact
+                      projectId={project.id}
+                      targetType="episode"
+                      targetId={ep.id}
+                      targetTitle={`EP ${String(ep.episodeNumber).padStart(2, '0')} · ${ep.title} Preview`}
+                      prompt={
+                        ep.summary.trim() ||
+                        `${project.title} Episode ${ep.episodeNumber}: ${ep.title}, ${project.stylePreset}, dramatic anime trailer preview`
+                      }
+                      posterUrl={epScenes.find((s) => s.imageUrl)?.imageUrl ?? project.coverImageUrl}
+                      videoUrl={ep.videoUrl}
+                      imageRefUrl={epScenes.find((s) => s.imageUrl)?.imageUrl ?? project.coverImageUrl}
+                      heading={`Episode ${ep.episodeNumber} Video Preview`}
+                      description="Render an animated preview using auto-fallback providers, upload MP4/WebM/MOV, or attach an external URL."
+                      uploadFolder="episodes"
+                      onVideoAttached={(url, job, mediaAsset) => {
+                        onEpisodeSaved({
+                          ...ep,
+                          videoUrl: url,
+                          updatedAt: new Date().toISOString(),
+                        });
+                        onRenderJobUpdated?.(job);
+                        if (mediaAsset) onMediaSaved?.(mediaAsset);
+                      }}
+                      onJobUpdated={onRenderJobUpdated}
+                      onOpenVideoEngine={onOpenVideoEngine}
+                      onPreview={onPreview}
+                      onNotify={onNotify}
+                    />
                   </div>
                 )}
               </div>

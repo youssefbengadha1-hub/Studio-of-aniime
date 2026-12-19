@@ -18,7 +18,10 @@
       "episodeCount": 12,
       "status": "Storyboarding",
       "createdAt": "2026-12-19T06:00:00.000Z",
-      "updatedAt": "2026-12-19T06:00:00.000Z"
+      "updatedAt": "2026-12-19T06:00:00.000Z",
+      "locations": "",
+      "plotOutline": "",
+      "trailerVideoUrl": null
     },
     {
       "id": "proj_skyward_archipelago",
@@ -38,7 +41,10 @@
       "episodeCount": 8,
       "status": "In Development",
       "createdAt": "2026-12-19T06:00:00.000Z",
-      "updatedAt": "2026-12-19T06:00:00.000Z"
+      "updatedAt": "2026-12-19T06:00:00.000Z",
+      "locations": "",
+      "plotOutline": "",
+      "trailerVideoUrl": null
     }
   ],
   "characters": [
@@ -57,7 +63,9 @@
       "imageUrl": "/src/assets/images/anime_char_ren_1797692379199.jpg",
       "imageSource": "studio",
       "createdAt": "2026-12-19T06:00:00.000Z",
-      "updatedAt": "2026-12-19T06:00:00.000Z"
+      "updatedAt": "2026-12-19T06:00:00.000Z",
+      "gender": "",
+      "videoUrl": null
     },
     {
       "id": "char_sora_minami",
@@ -74,7 +82,9 @@
       "imageUrl": "/src/assets/images/anime_char_sora_1797692378664.jpg",
       "imageSource": "studio",
       "createdAt": "2026-12-19T06:00:00.000Z",
-      "updatedAt": "2026-12-19T06:00:00.000Z"
+      "updatedAt": "2026-12-19T06:00:00.000Z",
+      "gender": "",
+      "videoUrl": null
     }
   ],
   "episodes": [
@@ -88,7 +98,8 @@
       "runtimeMinutes": 24,
       "status": "Storyboarded",
       "createdAt": "2026-12-19T06:00:00.000Z",
-      "updatedAt": "2026-12-19T06:00:00.000Z"
+      "updatedAt": "2026-12-19T06:00:00.000Z",
+      "videoUrl": null
     },
     {
       "id": "ep_eclipse_02",
@@ -100,7 +111,8 @@
       "runtimeMinutes": 24,
       "status": "Scripted",
       "createdAt": "2026-12-19T06:00:00.000Z",
-      "updatedAt": "2026-12-19T06:00:00.000Z"
+      "updatedAt": "2026-12-19T06:00:00.000Z",
+      "videoUrl": null
     },
     {
       "id": "ep_skyward_01",
@@ -112,7 +124,8 @@
       "runtimeMinutes": 26,
       "status": "Outline",
       "createdAt": "2026-12-19T06:00:00.000Z",
-      "updatedAt": "2026-12-19T06:00:00.000Z"
+      "updatedAt": "2026-12-19T06:00:00.000Z",
+      "videoUrl": null
     }
   ],
   "scenes": [
@@ -143,11 +156,12 @@
       "imagePrompt": "High-budget modern Japanese anime cinematic film still, rain-soaked elevated shrine bridge over twilight Tokyo canal, violet and cobalt reflections on wet stone, warm paper lanterns, lone figure in dark cloak under umbrella, crisp cel shading.",
       "videoPrompt": "Slow cinematic push-in across rain-soaked anime shrine bridge at night, gentle ripples in violet and blue puddles, distant elevated train moving smoothly across misty skyline, drifting lantern light.",
       "imageUrl": "/src/assets/images/anime_project_cyber_1797692378124.jpg",
-      "videoUrl": null,
+      "videoUrl": "https://videos.magichour.ai/cmxukdz7004vqh301uqlh4c80/output.mp4?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=web-service%40magic-hour-385504.iam.gserviceaccount.com%2F20261219%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261219T152116Z&X-Goog-Expires=86400&X-Goog-SignedHeaders=host&X-Goog-Signature=98639e58c5d9c176dfb279ac158b46dce71a54126ad83438c83a518e86164ae3a4235030a0ede5049c2582160e5b02393bba9f376f94caf19cd9fc2f126dd28717539eab1d5596d93f320772a002071b1b4a772bec9e316dd41519602049216d5a2e5335632694c3236e99151a5452be63aaa3bb15983da5b096c8d9205bce85cb5032e4bfdb881551a8a43fa099b3352d2462a7e874acaa7f15cdc26e55ac82ea3113746958a4762e14470aa3d2f60372b6f43026c30eb0227874bb5d0daeb866f1493922b98424bfdb839bf747ce64301cb2d76a9d7e42647a59acf7d4b4e7ab0bba010bc21c074e36c2d052e12df4c1e504415903924cf89c74df17226d4e",
       "mediaStatus": "complete",
-      "mediaJobId": null,
+      "mediaJobId": "cmxukdz7004vqh301uqlh4c80",
       "createdAt": "2026-12-19T06:00:00.000Z",
-      "updatedAt": "2026-12-19T06:00:00.000Z"
+      "updatedAt": "2026-12-19T16:19:17.652Z",
+      "characterIds": []
     },
     {
       "id": "scn_eclipse_01_02",
@@ -180,10 +194,114 @@
       "mediaStatus": "complete",
       "mediaJobId": null,
       "createdAt": "2026-12-19T06:00:00.000Z",
-      "updatedAt": "2026-12-19T06:00:00.000Z"
+      "updatedAt": "2026-12-19T06:00:00.000Z",
+      "characterIds": []
+    },
+    {
+      "id": "scn_a7e0636e-c9d",
+      "projectId": "proj_eclipse_aoyama",
+      "episodeId": "ep_eclipse_01",
+      "sceneNumber": 3,
+      "title": "Cobalt Shelter",
+      "location": "Aoyama Observatory Rooftop",
+      "timeOfDay": "Night",
+      "description": "Rain drums across the steel grating of the observatory rooftop high above Canal Four as the skyline grids hum into their midnight shift. Ren Takahashi, taller and broad-shouldered in a soaked dark trench coat, steps close to shield Sora Minami from the biting wind, the freshly repaired brass lantern reel resting warm in his coat pocket. When Sora catches the lapels of his jacket to halt his descent toward the closed shrine bridge, Ren quietly inclines his head and kisses her beneath the shifting cobalt city glow, suspending the urgency of the storm in a single still minute.",
+      "cameraDirection": "Open on a low-angle slow arc shot gliding past wet glass domes, framing Ren's taller silhouette leaning toward Sora against sprawling cobalt bokeh. Push smoothly into an intimate side-profile close-up as raindrops cling to their eyelashes and coat collars, holding steady as faint cyan reflections tremble over the slick rooftop floor.",
+      "dialogue": [
+        {
+          "id": "dlg_1797697190047_0",
+          "speaker": "Sora Minami",
+          "direction": "gripping Ren's damp coat lapels, voice brisk despite the tremble underneath",
+          "line": "Four minutes until the north line resets and the bridge sensors go blind. Even the sky is out of alignment tonight—don't tell me you're still chasing that voice."
+        },
+        {
+          "id": "dlg_1797697190047_1",
+          "speaker": "Ren Takahashi",
+          "direction": "resting his gloved thumb lightly along her jaw, tone quiet and unwavering",
+          "line": "The lantern reel is turning again. I don't walk away from half-kept promises."
+        },
+        {
+          "id": "dlg_1797697190047_2",
+          "speaker": "Sora Minami",
+          "direction": "exhaling sharply, her gaze softening against the rain",
+          "line": "You measure everything except the odds of coming back."
+        },
+        {
+          "id": "dlg_1797697190047_3",
+          "speaker": "Ren Takahashi",
+          "direction": "lowering his voice as he bends closer, brushing his lips softly against hers",
+          "line": "Then hold this minute for me until I do."
+        }
+      ],
+      "imagePrompt": "High-budget cyberpunk neo-noir anime film still, rain-drenched observatory rooftop overlooking a sprawling nocturnal canal city. A tall, broad-shouldered young man with damp dark hair in a heavy dark charcoal trench coat bends down to gently kiss a smaller young woman with sleek rain-misted hair in a sharp navy tactical jacket. Her hands clutch the lapels of his wet coat while his hand cradles the side of her face. Sweeping background of blurred futuristic skyscrapers bathed in newly shifted cobalt blue neon, dense diagonal rain streaks lit by electric cyan backlighting, puddles reflecting glowing city grids and a hint of warm amber lantern light peeking from his coat pocket. Crisp expressive linework, atmospheric mist, glistening droplets on skin and wool fabric, deeply romantic moody chiaroscuro lighting, widescreen 16:9 composition.",
+      "videoPrompt": "Subtle cinematic anime motion under steady nocturnal rain. The taller young man in a soaked trench coat slowly leans down to kiss the young woman standing near the rooftop railing while distant city lights across the misty cyberpunk skyline shift smoothly from dim amber to glowing cobalt blue. Fine rain streaks slant across volumetric backlight, loose wet strands of hair stir gently in the breeze, breath clouds faintly between them, and ripples pulse across dark puddles as the camera makes a very slow, steady push-in toward their profile.",
+      "imageUrl": null,
+      "videoUrl": null,
+      "mediaStatus": "idle",
+      "mediaJobId": null,
+      "createdAt": "2026-12-19T16:19:49.634Z",
+      "updatedAt": "2026-12-19T16:19:49.634Z",
+      "characterIds": []
+    },
+    {
+      "id": "scn_27eb688e-2087-48fa-8dc6-51951694b373",
+      "projectId": "proj_eclipse_aoyama",
+      "episodeId": "ep_eclipse_02",
+      "sceneNumber": 1,
+      "title": "Scene 1",
+      "location": "",
+      "timeOfDay": "Twilight",
+      "description": "",
+      "cameraDirection": "",
+      "characterIds": [],
+      "dialogue": [],
+      "imagePrompt": "",
+      "videoPrompt": "",
+      "imageUrl": null,
+      "videoUrl": null,
+      "mediaStatus": "idle",
+      "mediaJobId": null,
+      "createdAt": "2026-12-19T16:30:38.805Z",
+      "updatedAt": "2026-12-19T16:30:38.805Z"
+    },
+    {
+      "id": "scn_9d0c896b-1eed-4e46-bcb1-9458d25ffe50",
+      "projectId": "proj_eclipse_aoyama",
+      "episodeId": "ep_8d30ca0d-9eef-41da-8c6c-226f7a2e336d",
+      "sceneNumber": 1,
+      "title": "Scene 1",
+      "location": "",
+      "timeOfDay": "Twilight",
+      "description": "",
+      "cameraDirection": "",
+      "characterIds": [],
+      "dialogue": [],
+      "imagePrompt": "",
+      "videoPrompt": "",
+      "imageUrl": null,
+      "videoUrl": "/api/uploads/vid-scenes-222b7cb9-888b-4532-a139-90f2281fe869.mp4",
+      "mediaStatus": "complete",
+      "mediaJobId": null,
+      "createdAt": "2026-12-19T16:44:31.734Z",
+      "updatedAt": "2026-12-19T16:45:41.668Z"
     }
   ],
   "mediaAssets": [
+    {
+      "id": "med_99229053-b25f-4dcc-b71e-7fbe0554caef",
+      "projectId": "proj_eclipse_aoyama",
+      "episodeId": "ep_8d30ca0d-9eef-41da-8c6c-226f7a2e336d",
+      "title": "Scene 1: Scene 1",
+      "targetType": "scene",
+      "targetId": "scn_9d0c896b-1eed-4e46-bcb1-9458d25ffe50",
+      "mediaType": "video",
+      "prompt": "a girl play karate and her boobs are so big",
+      "provider": "upload",
+      "providerJobId": null,
+      "url": "/api/uploads/vid-scenes-222b7cb9-888b-4532-a139-90f2281fe869.mp4",
+      "storage": "local",
+      "createdAt": "2026-12-19T16:45:41.668Z"
+    },
     {
       "id": "med_seed_1",
       "projectId": "proj_eclipse_aoyama",
@@ -195,7 +313,9 @@
       "providerJobId": null,
       "url": "/src/assets/images/anime_project_cyber_1797692378124.jpg",
       "storage": "local",
-      "createdAt": "2026-12-19T06:00:00.000Z"
+      "createdAt": "2026-12-19T06:00:00.000Z",
+      "episodeId": null,
+      "title": ""
     },
     {
       "id": "med_seed_2",
@@ -208,7 +328,142 @@
       "providerJobId": null,
       "url": "/src/assets/images/anime_scene_rooftop_1797692379461.jpg",
       "storage": "local",
-      "createdAt": "2026-12-19T06:00:00.000Z"
+      "createdAt": "2026-12-19T06:00:00.000Z",
+      "episodeId": null,
+      "title": ""
+    }
+  ],
+  "videoSettings": {
+    "autoFallback": true,
+    "defaultAspectRatio": "16:9",
+    "defaultDurationSeconds": 5,
+    "defaultResolution": "480p",
+    "providers": [
+      {
+        "id": "magichour",
+        "enabled": true,
+        "priority": 1,
+        "model": "text-to-video"
+      },
+      {
+        "id": "fal",
+        "enabled": true,
+        "priority": 2,
+        "model": "fal-ai/kling-video/v2/master/text-to-video"
+      },
+      {
+        "id": "runway",
+        "enabled": true,
+        "priority": 3,
+        "model": "gen4_turbo"
+      },
+      {
+        "id": "luma",
+        "enabled": true,
+        "priority": 4,
+        "model": "ray-2"
+      },
+      {
+        "id": "replicate",
+        "enabled": true,
+        "priority": 5,
+        "model": "minimax/video-01"
+      }
+    ],
+    "updatedAt": "2026-12-19T16:44:31.735Z"
+  },
+  "renderJobs": [
+    {
+      "id": "vjob_c496e289-bf6b-4e17-bd2e-2f85ca909114",
+      "projectId": "proj_eclipse_aoyama",
+      "episodeId": "ep_8d30ca0d-9eef-41da-8c6c-226f7a2e336d",
+      "targetType": "scene",
+      "targetId": "scn_9d0c896b-1eed-4e46-bcb1-9458d25ffe50",
+      "targetTitle": "Scene 1: Scene 1",
+      "prompt": "a girl play karate and her boobs are so big",
+      "aspectRatio": "16:9",
+      "durationSeconds": 0,
+      "resolution": "720p",
+      "provider": "upload",
+      "providerJobId": null,
+      "status": "completed",
+      "fallbackUsed": false,
+      "attemptedProviders": [],
+      "videoUrl": "/api/uploads/vid-scenes-222b7cb9-888b-4532-a139-90f2281fe869.mp4",
+      "storage": "local",
+      "errorMessage": null,
+      "errorCode": null,
+      "createdAt": "2026-12-19T16:45:41.669Z",
+      "updatedAt": "2026-12-19T16:45:41.669Z"
+    },
+    {
+      "id": "vjob_58711886-01a3-4baf-a956-f6e18fe84d26",
+      "projectId": "proj_eclipse_aoyama",
+      "episodeId": "ep_8d30ca0d-9eef-41da-8c6c-226f7a2e336d",
+      "targetType": "scene",
+      "targetId": "scn_9d0c896b-1eed-4e46-bcb1-9458d25ffe50",
+      "targetTitle": "Scene 1 Clip",
+      "prompt": "a girl play karate and her boobs are so big",
+      "aspectRatio": "16:9",
+      "durationSeconds": 5,
+      "resolution": "480p",
+      "provider": null,
+      "providerJobId": null,
+      "status": "failed",
+      "fallbackUsed": false,
+      "attemptedProviders": [
+        {
+          "provider": "magichour",
+          "providerName": "Magic Hour",
+          "status": "failed",
+          "code": "MAGIC_HOUR_INSUFFICIENT_CREDITS",
+          "statusCode": 402,
+          "message": "Magic Hour is connected, but your account has insufficient credits to start this render. Add credits in Magic Hour to render live media, or attach a media URL manually.",
+          "timestamp": "2026-12-19T16:45:07.426Z"
+        },
+        {
+          "provider": "fal",
+          "providerName": "fal.ai",
+          "status": "failed",
+          "code": "FAL_UNAUTHORIZED",
+          "statusCode": 401,
+          "message": "fal.ai rejected the API credentials. Verify FAL_KEY in Settings > Secrets.",
+          "timestamp": "2026-12-19T16:45:07.789Z"
+        },
+        {
+          "provider": "runway",
+          "providerName": "Runway",
+          "status": "failed",
+          "code": "RUNWAY_UNAUTHORIZED",
+          "statusCode": 401,
+          "message": "Runway rejected the API credentials. Verify RUNWAYML_API_SECRET in Settings > Secrets.",
+          "timestamp": "2026-12-19T16:45:07.917Z"
+        },
+        {
+          "provider": "luma",
+          "providerName": "Luma Dream Machine",
+          "status": "failed",
+          "code": "LUMA_UNAUTHORIZED",
+          "statusCode": 403,
+          "message": "Luma Dream Machine rejected the API credentials. Verify LUMA_API_KEY in Settings > Secrets.",
+          "timestamp": "2026-12-19T16:45:08.325Z"
+        },
+        {
+          "provider": "replicate",
+          "providerName": "Replicate",
+          "status": "failed",
+          "code": "REPLICATE_UNAUTHORIZED",
+          "statusCode": 401,
+          "message": "Replicate rejected the API credentials. Verify REPLICATE_API_TOKEN in Settings > Secrets.",
+          "timestamp": "2026-12-19T16:45:08.883Z"
+        }
+      ],
+      "videoUrl": null,
+      "storage": null,
+      "errorMessage": "All configured video providers failed to start this render. Magic Hour: Magic Hour is connected, but your account has insufficient credits to start this render. Add credits in Magic Hour to render live media, or attach a media URL manually. | fal.ai: fal.ai rejected the API credentials. Verify FAL_KEY in Settings > Secrets. | Runway: Runway rejected the API credentials. Verify RUNWAYML_API_SECRET in Settings > Secrets. | Luma Dream Machine: Luma Dream Machine rejected the API credentials. Verify LUMA_API_KEY in Settings > Secrets. | Replicate: Replicate rejected the API credentials. Verify REPLICATE_API_TOKEN in Settings > Secrets.",
+      "errorCode": "ALL_PROVIDERS_FAILED",
+      "createdAt": "2026-12-19T16:45:07.113Z",
+      "updatedAt": "2026-12-19T16:45:07.113Z"
     }
   ]
 }

@@ -16,6 +16,10 @@ export function createSeedWorkspace(): StudioWorkspace {
           'Every night at 2:17 AM, rain pauses over Aoyama Canal and the city briefly splits into two overlapping timelines. Ren Takahashi, a disgraced memory restorer, partners with celestial cartographer Sora Minami after they recover an unrecorded lantern reel showing the district five seconds before it vanished. Together they navigate sunken transit vaults, shrine syndicates, and quiet human confessions to reconstruct the truth behind the Eclipse.',
         worldSetting:
           'Near-future twilight Tokyo where lacquered wooden torii gates bridge suspended rail canals and violet sodium reflections glow across wet basalt streets.',
+        locations:
+          'Aoyama Shrine Canal Bridge · Observatory Rooftop Deck · Flooded Canal Four Subway Vault · Meguro Glass Reel Workshop',
+        plotOutline:
+          'Act I: Ren recovers an impossible lantern reel and meets Sora during the 2:17 AM splice. Act II: Rival archivists trap the pair inside the sunken transit network as missing memories resurface across the ward. Act III: Choosing whether to restore the erased hour or protect those who moved on.',
         themes: ['Memory & Identity', 'Quiet Duty', 'Urban Solitude', 'Second Chances'],
         coverImageUrl: '/src/assets/images/anime_project_cyber_1797692378124.jpg',
         episodeCount: 12,
@@ -34,6 +38,10 @@ export function createSeedWorkspace(): StudioWorkspace {
           'A millennium after the sea turned into clouds, humanity dwells on stone citadels tethered by arched skybridges. When the northern aurora ribbon begins to thin, apprentices are sent across forgotten spans to recover lost astrolabe plates. Each crossing reveals that the ancient architects did not build the bridges to unite the islands, but to keep something vast asleep beneath the mist.',
         worldSetting:
           'Floating basalt citadels linked by weathered Romanesque viaducts drifting through luminous sapphire cloud strata and lilac night auroras.',
+        locations:
+          'Northern Aurora Citadel · Third Viaduct Arch · Sunken Cloud Harbor · Astrolabe Spire',
+        plotOutline:
+          'Act I: Winter storms dim the outer beacons and dispatch two apprentices across the viaduct. Act II: Discovery of cracked astrolabe plates hiding the true purpose of the bridges. Act III: Relighting the high meridian before the cloud sea rises.',
         themes: ['Wonder & Scale', 'Legacy', 'Stewardship', 'Hope'],
         coverImageUrl: '/src/assets/images/anime_project_astral_1797692378196.jpg',
         episodeCount: 8,
@@ -49,6 +57,7 @@ export function createSeedWorkspace(): StudioWorkspace {
         name: 'Ren Takahashi',
         role: 'Protagonist',
         age: '19',
+        gender: 'Male',
         personality:
           'Composed, observant, and dryly compassionate. Speaks softly to hide stubborn resolve and refuses to abandon incomplete promises.',
         appearance:
@@ -71,6 +80,7 @@ export function createSeedWorkspace(): StudioWorkspace {
         name: 'Sora Minami',
         role: 'Deuteragonist / Strategist',
         age: '18',
+        gender: 'Female',
         personality:
           'Incisive, unsentimental on the surface, fiercely loyal underneath. Measures danger in constellations and transit schedules.',
         appearance:
@@ -142,6 +152,7 @@ export function createSeedWorkspace(): StudioWorkspace {
           'Rain streaks down over a glistening stone footbridge beneath a weathered torii gate. Paper lanterns cast amber pools against neon violet and cobalt reflections across the wet cobblestones. A lone hooded figure pauses midway, watching the elevated train glide silently through mist.',
         cameraDirection:
           'Slow forward dolly at knee height, wide 24mm anamorphic lens, shallow reflections filling lower third.',
+        characterIds: ['char_ren_takahashi', 'char_sora_minami'],
         dialogue: [
           {
             id: 'dlg_1',
@@ -179,6 +190,7 @@ export function createSeedWorkspace(): StudioWorkspace {
           'Two figures stand across from each other along a chain-link rooftop railing overlooking Tokyo as dusk deepens into cobalt blue and lavender. Wind carries cherry blossom petals diagonally between them while distant tower beacons blink softly.',
         cameraDirection:
           'Symmetric wide side profile framed between rooftop stairwell walls; hold steady for 4 seconds as wind sweeps left-to-right.',
+        characterIds: ['char_ren_takahashi', 'char_sora_minami'],
         dialogue: [
           {
             id: 'dlg_3',
@@ -209,6 +221,8 @@ export function createSeedWorkspace(): StudioWorkspace {
       {
         id: 'med_seed_1',
         projectId: 'proj_eclipse_aoyama',
+        episodeId: 'ep_eclipse_01',
+        title: 'Bridge Beneath the Torii',
         targetType: 'scene',
         targetId: 'scn_eclipse_01_01',
         mediaType: 'image',
@@ -222,6 +236,8 @@ export function createSeedWorkspace(): StudioWorkspace {
       {
         id: 'med_seed_2',
         projectId: 'proj_eclipse_aoyama',
+        episodeId: 'ep_eclipse_01',
+        title: 'Confession Above the Skyline',
         targetType: 'scene',
         targetId: 'scn_eclipse_01_02',
         mediaType: 'image',

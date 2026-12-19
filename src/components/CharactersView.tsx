@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Download,
+  ImagePlus,
   Loader2,
   Maximize2,
   Plus,
@@ -9,10 +11,20 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
-import type { AnimeCharacter, AnimeProject } from '../types';
-import { api, triggerAssetDownload } from '../lib/api';
+import type { AnimeCharacter, AnimeProject, MediaAsset, VideoRenderJob } from '../types';
+import {
+  ApiError,
+  api,
+  isAllowedMediaUrlInput,
+  isValidImageFile,
+  readAndOptimizeImageFile,
+  triggerAssetDownload,
+} from '../lib/api';
 import { MediaFrame } from './MediaFrame';
+import { VideoActionPanel } from './VideoActionPanel';
 import type { PreviewItem } from './PreviewModal';
 
 interface CharactersViewProps {
@@ -20,15 +32,41 @@ interface CharactersViewProps {
   characters: AnimeCharacter[];
   onCharacterSaved: (character: AnimeCharacter) => void;
   onCharacterDeleted: (id: string) => void;
+  onMediaSaved?: (asset: MediaAsset) => void;
+  onRenderJobUpdated?: (job: VideoRenderJob) => void;
+  onOpenVideoEngine?: () => void;
   onPreview: (item: PreviewItem) => void;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
+
+interface NewCharacterFormState {
+  name: string;
+  role: string;
+  age: string;
+  gender: string;
+  personality: string;
+  appearance: string;
+  description: string;
+}
+
+const EMPTY_NEW_CHAR: NewCharacterFormState = {
+  name: '',
+  role: 'Supporting',
+  age: '',
+  gender: '',
+  personality: '',
+  appearance: '',
+  description: '',
+};
 
 export function CharactersView({
   project,
   characters,
   onCharacterSaved,
   onCharacterDeleted,
+  onMediaSaved,
+  onRenderJobUpdated,
+  onOpenVideoEngine,
   onPreview,
   onNotify,
 }: CharactersViewProps) {
@@ -39,6 +77,35 @@ export function CharactersView({
   const [generatingImageId, setGeneratingImageId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [portraitNotice, setPortraitNotice] = useState<{
+    code?: string;
+    message: string;
+  } | null>(null);
+  const [uploadingEditImage, setUploadingEditImage] = useState(false);
+
+  // Add Character Modal state
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newForm, setNewForm] = useState<NewCharacterFormState>(EMPTY_NEW_CHAR);
+  const [newImageFile, setNewImageFile] = useState<File | null>(null);
+  const [newImagePreview, setNewImagePreview] = useState<string | null>(null);
+  const [newImageError, setNewImageError] = useState<string | null>(null);
+  const [creatingChar, setCreatingChar] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+
+  const modalFileInputRef = useRef<HTMLInputElement | null>(null);
+  const editFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setSelectedId(null);
+    setDraft(null);
+    setConfirmDeleteId(null);
+    setPortraitNotice(null);
+    setShowAddModal(false);
+    setNewForm(EMPTY_NEW_CHAR);
+    setNewImageFile(null);
+    setNewImagePreview(null);
+    setNewImageError(null);
+  }, [project.id]);
 
   const selected = useMemo(
     () => characters.find((c) => c.id === selectedId) ?? characters[0] ?? null,
@@ -63,6 +130,7 @@ export function CharactersView({
   function selectCharacter(c: AnimeCharacter) {
     setSelectedId(c.id);
     setDraft(null);
+    setPortraitNotice(null);
   }
 
   function updateField<K extends keyof AnimeCharacter>(key: K, value: AnimeCharacter[K]) {
@@ -81,12 +149,22 @@ export function CharactersView({
       onNotify('Character name is required.', 'error');
       return;
     }
+    const imageUrl = activeForm.imageUrl?.trim() ? activeForm.imageUrl.trim() : null;
+    if (imageUrl && !isAllowedMediaUrlInput(imageUrl)) {
+      onNotify(
+        'Portrait Image URL must start with https://, http://, /src/assets/, or /api/uploads/.',
+        'error',
+      );
+      return;
+    }
     setSaving(true);
     try {
       const saved = await api.saveCharacter({
         ...activeForm,
         projectId: project.id,
         name: activeForm.name.trim(),
+        gender: (activeForm.gender ?? '').trim(),
+        imageUrl,
       });
       onCharacterSaved(saved);
       setDraft(null);
@@ -98,27 +176,173 @@ export function CharactersView({
     }
   }
 
-  async function handleCreateBlank() {
+  function openAddModal() {
+    setNewForm(EMPTY_NEW_CHAR);
+    setNewImageFile(null);
+    setNewImagePreview(null);
+    setNewImageError(null);
+    setShowAddModal(true);
+  }
+
+  function closeAddModal() {
+    if (creatingChar) return;
+    setShowAddModal(false);
+    setNewImageError(null);
+  }
+
+  function handleSelectNewImage(file: File | null | undefined) {
+    if (!file) return;
+    const validation = isValidImageFile(file);
+    if (!validation.ok) {
+      setNewImageError(validation.error ?? 'Invalid image file.');
+      return;
+    }
+    setNewImageError(null);
+    setNewImageFile(file);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setNewImagePreview(reader.result);
+      }
+    };
+    reader.onerror = () => {
+      setNewImageError('Could not preview the selected image. Please try another file.');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function recordCharacterMedia(
+    character: AnimeCharacter,
+    url: string,
+    storage: 'blob' | 'local',
+  ) {
     try {
+      const asset = await api.saveMediaAsset({
+        projectId: project.id,
+        episodeId: null,
+        title: `${character.name} Portrait`,
+        targetType: 'character',
+        targetId: character.id,
+        mediaType: 'image',
+        prompt: character.appearance || character.imagePrompt || `Uploaded portrait for ${character.name}`,
+        provider: 'manual',
+        url,
+        storage,
+      });
+      onMediaSaved?.(asset);
+    } catch {
+      // Non-fatal: character image is already saved directly on the character record
+    }
+  }
+
+  async function handleCreateCharacterSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const name = newForm.name.trim();
+    if (!name) {
+      setNewImageError('Character name is required.');
+      return;
+    }
+    setCreatingChar(true);
+    setNewImageError(null);
+    try {
+      let uploadedUrl: string | null = null;
+      let uploadedStorage: 'blob' | 'local' | null = null;
+      if (newImageFile) {
+        const optimizedDataUrl = await readAndOptimizeImageFile(newImageFile);
+        const uploaded = await api.uploadImage({
+          dataBase64: optimizedDataUrl,
+          folder: 'characters',
+        });
+        uploadedUrl = uploaded.url;
+        uploadedStorage = uploaded.storage;
+      }
+
       const created = await api.saveCharacter({
         projectId: project.id,
-        name: 'New Character',
-        role: 'Supporting',
-        age: '18',
-        personality: '',
-        appearance: '',
-        backstory: '',
+        name,
+        role: newForm.role.trim() || 'Supporting',
+        age: newForm.age.trim(),
+        gender: newForm.gender.trim(),
+        personality: newForm.personality.trim(),
+        appearance: newForm.appearance.trim(),
+        backstory: newForm.description.trim(),
         abilities: '',
         voiceNotes: '',
-        imagePrompt: `Anime character portrait, ${project.stylePreset}, studio rim lighting.`,
-        imageUrl: null,
+        imagePrompt:
+          newForm.appearance.trim() ||
+          `Anime character portrait of ${name}, ${project.stylePreset}, studio rim lighting.`,
+        imageUrl: uploadedUrl,
+        imageSource: uploadedStorage,
       });
+
+      if (uploadedUrl && uploadedStorage) {
+        await recordCharacterMedia(created, uploadedUrl, uploadedStorage);
+      }
+
       onCharacterSaved(created);
       setSelectedId(created.id);
-      setDraft(created);
-      onNotify('Added blank character sheet.');
+      setDraft(null);
+      setShowAddModal(false);
+      setNewForm(EMPTY_NEW_CHAR);
+      setNewImageFile(null);
+      setNewImagePreview(null);
+      onNotify(
+        uploadedUrl
+          ? `Added ${created.name} with uploaded portrait.`
+          : `Added ${created.name} to the character library.`,
+      );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Could not create character.', 'error');
+      const msg = err instanceof Error ? err.message : 'Could not save character.';
+      setNewImageError(msg);
+      onNotify(msg, 'error');
+    } finally {
+      setCreatingChar(false);
+    }
+  }
+
+  async function handleReplaceExistingImage(file: File | null | undefined) {
+    if (!file || !selected) return;
+    const validation = isValidImageFile(file);
+    if (!validation.ok) {
+      const msg = validation.error ?? 'Unsupported image file.';
+      setPortraitNotice({ message: msg });
+      onNotify(msg, 'error');
+      return;
+    }
+
+    setUploadingEditImage(true);
+    setPortraitNotice(null);
+    try {
+      const optimizedDataUrl = await readAndOptimizeImageFile(file);
+      const uploaded = await api.uploadImage({
+        dataBase64: optimizedDataUrl,
+        folder: 'characters',
+      });
+
+      const currentValues = activeForm?.id === selected.id ? activeForm : selected;
+      const saved = await api.saveCharacter({
+        ...selected,
+        ...currentValues,
+        projectId: project.id,
+        name: (currentValues.name || selected.name).trim(),
+        gender: (currentValues.gender ?? selected.gender ?? '').trim(),
+        imageUrl: uploaded.url,
+        imageSource: uploaded.storage,
+      });
+
+      await recordCharacterMedia(saved, uploaded.url, uploaded.storage);
+      onCharacterSaved(saved);
+      setDraft(null);
+      onNotify(`Updated portrait for ${saved.name}.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Image upload failed.';
+      setPortraitNotice({ message: msg });
+      onNotify(msg, 'error');
+    } finally {
+      setUploadingEditImage(false);
+      if (editFileInputRef.current) {
+        editFileInputRef.current.value = '';
+      }
     }
   }
 
@@ -164,6 +388,7 @@ export function CharactersView({
       return;
     }
     setGeneratingImageId(target.id);
+    setPortraitNotice(null);
     try {
       const job = await api.startImageJob({
         name: `${target.name} Portrait`,
@@ -203,7 +428,15 @@ export function CharactersView({
       }
       throw new Error('Portrait render timed out.');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Portrait generation failed.', 'error');
+      const code = err instanceof ApiError ? err.code : undefined;
+      const message = err instanceof Error ? err.message : 'Portrait generation failed.';
+      setPortraitNotice({ code, message });
+      onNotify(
+        code === 'MAGIC_HOUR_INSUFFICIENT_CREDITS'
+          ? 'Magic Hour is connected, but has insufficient credits to render this portrait. Add credits or paste a Portrait Image URL below.'
+          : message,
+        'error',
+      );
     } finally {
       setGeneratingImageId(null);
     }
@@ -265,11 +498,11 @@ export function CharactersView({
             </button>
             <button
               type="button"
-              onClick={handleCreateBlank}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.12] px-3.5 py-2.5 text-xs font-medium text-[#E8EAF3] transition-colors hover:bg-white/[0.06]"
+              onClick={openAddModal}
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-[#3B82F6] px-4 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#2563EB]"
             >
               <Plus className="h-3.5 w-3.5" />
-              Add Manually
+              Add Character
             </button>
           </div>
         </div>
@@ -295,8 +528,16 @@ export function CharactersView({
                 No characters yet
               </p>
               <p className="mt-1 text-xs text-[#8E96B2]">
-                Generate your first protagonist with Gemini AI or add a sheet manually.
+                Upload a character image from your device or generate one with Gemini AI.
               </p>
+              <button
+                type="button"
+                onClick={openAddModal}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2563EB]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Character
+              </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
@@ -328,6 +569,7 @@ export function CharactersView({
                       <p className="mt-0.5 text-xs text-[#9B8CFF]">
                         {char.role}
                         {char.age ? ` · Age ${char.age}` : ''}
+                        {char.gender ? ` · ${char.gender}` : ''}
                       </p>
                       <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#8E96B2]">
                         {char.personality || char.backstory || 'Add personality and backstory details.'}
@@ -341,12 +583,13 @@ export function CharactersView({
         </section>
 
         {/* Character Detail Editor */}
-        <section className="lg:col-span-7">
+        <section className="space-y-5 lg:col-span-7">
           {selected && activeForm ? (
-            <form
-              onSubmit={handleSaveDraft}
-              className="space-y-5 rounded-xl border border-white/[0.08] bg-[#11131C] p-6"
-            >
+            <>
+              <form
+                onSubmit={handleSaveDraft}
+                className="space-y-5 rounded-xl border border-white/[0.08] bg-[#11131C] p-6"
+              >
               <div className="flex flex-col gap-5 sm:flex-row">
                 <div className="w-full shrink-0 space-y-2.5 sm:w-44">
                   <div className="relative overflow-hidden rounded-lg border border-white/[0.08]">
@@ -389,6 +632,30 @@ export function CharactersView({
                       </div>
                     )}
                   </div>
+                  <input
+                    ref={editFileInputRef}
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    onChange={(e) => void handleReplaceExistingImage(e.target.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => editFileInputRef.current?.click()}
+                    disabled={uploadingEditImage}
+                    className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#7C3AED] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#6D28D9] disabled:opacity-60"
+                  >
+                    {uploadingEditImage ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    {uploadingEditImage
+                      ? 'Uploading...'
+                      : selected.imageUrl
+                        ? 'Replace Image'
+                        : 'Upload Image'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleGeneratePortrait(selected)}
@@ -452,8 +719,8 @@ export function CharactersView({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <label className="block space-y-1 sm:col-span-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                    <label className="block space-y-1 sm:col-span-6">
                       <span className="text-xs text-[#8E96B2]">Name</span>
                       <input
                         type="text"
@@ -462,7 +729,7 @@ export function CharactersView({
                         className="w-full rounded-lg border border-white/[0.1] bg-[#0B0D15] px-3 py-2 text-sm text-white focus:border-[#7C3AED] focus:outline-none"
                       />
                     </label>
-                    <label className="block space-y-1">
+                    <label className="block space-y-1 sm:col-span-2">
                       <span className="text-xs text-[#8E96B2]">Age</span>
                       <input
                         type="text"
@@ -471,12 +738,24 @@ export function CharactersView({
                         className="w-full rounded-lg border border-white/[0.1] bg-[#0B0D15] px-3 py-2 text-sm text-white focus:border-[#7C3AED] focus:outline-none"
                       />
                     </label>
+                    <label className="block space-y-1 sm:col-span-4">
+                      <span className="text-xs text-[#8E96B2]">Gender</span>
+                      <input
+                        type="text"
+                        list="gender-options"
+                        value={activeForm.gender ?? ''}
+                        onChange={(e) => updateField('gender', e.target.value)}
+                        placeholder="e.g. Female, Male..."
+                        className="w-full rounded-lg border border-white/[0.1] bg-[#0B0D15] px-3 py-2 text-sm text-white placeholder-[#6F7896] focus:border-[#7C3AED] focus:outline-none"
+                      />
+                    </label>
                   </div>
 
                   <label className="block space-y-1">
                     <span className="text-xs text-[#8E96B2]">Role</span>
                     <input
                       type="text"
+                      list="role-options"
                       value={activeForm.role ?? ''}
                       onChange={(e) => updateField('role', e.target.value)}
                       className="w-full rounded-lg border border-white/[0.1] bg-[#0B0D15] px-3 py-2 text-sm text-white focus:border-[#7C3AED] focus:outline-none"
@@ -507,7 +786,7 @@ export function CharactersView({
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-xs text-[#8E96B2]">Backstory</span>
+                  <span className="text-xs text-[#8E96B2]">Description / Backstory</span>
                   <textarea
                     rows={3}
                     value={activeForm.backstory ?? ''}
@@ -537,6 +816,52 @@ export function CharactersView({
                   </label>
                 </div>
 
+                {portraitNotice && (
+                  <div
+                    role="alert"
+                    className={`flex items-start justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs ${
+                      portraitNotice.code === 'MAGIC_HOUR_INSUFFICIENT_CREDITS' ||
+                      portraitNotice.code === 'MAGIC_HOUR_NOT_CONFIGURED'
+                        ? 'border-amber-500/30 bg-[#1B160D] text-amber-100'
+                        : 'border-red-500/25 bg-red-500/10 text-red-200'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle
+                        className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                          portraitNotice.code === 'MAGIC_HOUR_INSUFFICIENT_CREDITS' ||
+                          portraitNotice.code === 'MAGIC_HOUR_NOT_CONFIGURED'
+                            ? 'text-amber-400'
+                            : 'text-red-400'
+                        }`}
+                      />
+                      <span>
+                        {portraitNotice.message} You can still paste a portrait image URL in the field below and click Save.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPortraitNotice(null)}
+                      className="shrink-0 font-medium underline opacity-80 hover:opacity-100"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+
+                <label className="block space-y-1">
+                  <span className="text-xs text-[#8E96B2]">Portrait Image URL (optional)</span>
+                  <input
+                    type="text"
+                    value={activeForm.imageUrl ?? ''}
+                    onChange={(e) =>
+                      updateField('imageUrl', e.target.value ? e.target.value : null)
+                    }
+                    placeholder="https://... or /src/assets/images/..."
+                    className="w-full rounded-lg border border-white/[0.1] bg-[#0B0D15] px-3 py-2 font-mono text-xs text-[#D8DEF5] placeholder-[#6F7896] focus:border-[#3B82F6] focus:outline-none"
+                  />
+                </label>
+
                 <label className="block space-y-1">
                   <span className="text-xs text-[#8E96B2]">Magic Hour Portrait Prompt</span>
                   <textarea
@@ -547,19 +872,320 @@ export function CharactersView({
                   />
                 </label>
               </div>
-            </form>
+              </form>
+
+              <VideoActionPanel
+                key={`char-video-${selected.id}`}
+                projectId={project.id}
+                targetType="character"
+                targetId={selected.id}
+                targetTitle={`${selected.name} Motion Clip`}
+                prompt={
+                  (
+                    activeForm.imagePrompt ||
+                    `${selected.name}, ${selected.appearance || selected.personality}, ${project.stylePreset}, expressive anime character motion, smooth camera drift`
+                  ).trim()
+                }
+                posterUrl={selected.imageUrl}
+                videoUrl={selected.videoUrl}
+                imageRefUrl={selected.imageUrl}
+                heading="Character Motion Clip"
+                description="Animate this character with automatic provider fallback, upload an MP4/WebM/MOV clip, or attach a video URL."
+                uploadFolder="characters"
+                onVideoAttached={(url, job, mediaAsset) => {
+                  onCharacterSaved({
+                    ...selected,
+                    videoUrl: url,
+                    updatedAt: new Date().toISOString(),
+                  });
+                  onRenderJobUpdated?.(job);
+                  if (mediaAsset) onMediaSaved?.(mediaAsset);
+                }}
+                onJobUpdated={onRenderJobUpdated}
+                onOpenVideoEngine={onOpenVideoEngine}
+                onPreview={onPreview}
+                onNotify={onNotify}
+              />
+            </>
           ) : (
             <div className="flex h-full min-h-[280px] flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.12] bg-[#11131C]/50 p-10 text-center">
               <p className="font-display text-base font-semibold text-white">
                 Select or generate a character
               </p>
               <p className="mt-1.5 max-w-sm text-sm text-[#8E96B2]">
-                Build your cast roster with Gemini AI descriptions and render portrait key visuals with Magic Hour.
+                Upload a character image from your device or generate one with Gemini AI descriptions.
               </p>
+              <button
+                type="button"
+                onClick={openAddModal}
+                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563EB]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Character
+              </button>
             </div>
           )}
         </section>
       </div>
+
+      {/* Shared Datalists */}
+      <datalist id="gender-options">
+        <option value="Female" />
+        <option value="Male" />
+        <option value="Non-Binary" />
+        <option value="Other" />
+        <option value="Unknown" />
+      </datalist>
+      <datalist id="role-options">
+        <option value="Protagonist" />
+        <option value="Deuteragonist" />
+        <option value="Antagonist" />
+        <option value="Supporting" />
+        <option value="Mentor" />
+      </datalist>
+
+      {/* Add Character Modal (Mobile & Desktop Friendly) */}
+      {showAddModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-character-title"
+          onClick={closeAddModal}
+        >
+          <div
+            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#11131C] p-5 shadow-2xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
+              <div>
+                <h2
+                  id="add-character-title"
+                  className="font-display text-lg font-semibold text-white"
+                >
+                  Add Character
+                </h2>
+                <p className="mt-0.5 text-xs text-[#8E96B2]">
+                  Upload a portrait from your phone or computer (JPG, PNG, WEBP) and save to{' '}
+                  <span className="text-[#C7CDE6]">{project.title}</span>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeAddModal}
+                disabled={creatingChar}
+                aria-label="Close modal"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#8E96B2] hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCharacterSubmit} className="mt-5 space-y-5">
+              {/* Image Upload & Live Preview */}
+              <div className="flex flex-col gap-4 sm:flex-row">
+                <div className="w-full shrink-0 sm:w-44">
+                  <input
+                    ref={modalFileInputRef}
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    onChange={(e) => {
+                      handleSelectNewImage(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragActive(true);
+                    }}
+                    onDragLeave={() => setDragActive(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragActive(false);
+                      handleSelectNewImage(e.dataTransfer.files?.[0]);
+                    }}
+                    onClick={() => modalFileInputRef.current?.click()}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        modalFileInputRef.current?.click();
+                      }
+                    }}
+                    className={`relative flex aspect-[3/4] w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed text-center transition-colors ${
+                      dragActive
+                        ? 'border-[#7C3AED] bg-[#7C3AED]/15'
+                        : 'border-white/[0.18] bg-[#0B0D15] hover:border-[#7C3AED]/70'
+                    }`}
+                  >
+                    {newImagePreview ? (
+                      <img
+                        src={newImagePreview}
+                        alt="Character preview"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="space-y-2 p-4">
+                        <ImagePlus className="mx-auto h-7 w-7 text-[#9B8CFF]" />
+                        <p className="text-xs font-medium text-white">Tap to Upload Portrait</p>
+                        <p className="text-[11px] leading-snug text-[#7D86A6]">
+                          JPG, JPEG, PNG, or WEBP
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => modalFileInputRef.current?.click()}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/[0.12] px-2.5 py-2 text-xs font-medium text-[#E8EAF3] hover:bg-white/[0.06]"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      {newImagePreview ? 'Change' : 'Choose File'}
+                    </button>
+                    {newImagePreview && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewImageFile(null);
+                          setNewImagePreview(null);
+                          setNewImageError(null);
+                        }}
+                        className="rounded-lg border border-white/[0.12] px-2.5 py-2 text-xs text-[#9CA3BD] hover:border-red-500/40 hover:text-red-300"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Core Fields */}
+                <div className="min-w-0 flex-1 space-y-3.5">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-[#C7CDE6]">
+                      Character Name <span className="text-red-400">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      value={newForm.name}
+                      onChange={(e) => setNewForm({ ...newForm, name: e.target.value })}
+                      placeholder="e.g. Akira Hoshino"
+                      className="w-full rounded-lg border border-white/[0.12] bg-[#0B0D15] px-3 py-2 text-sm text-white placeholder-[#6F7896] focus:border-[#7C3AED] focus:outline-none"
+                    />
+                  </label>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block space-y-1">
+                      <span className="text-xs font-medium text-[#C7CDE6]">Age</span>
+                      <input
+                        type="text"
+                        value={newForm.age}
+                        onChange={(e) => setNewForm({ ...newForm, age: e.target.value })}
+                        placeholder="e.g. 17"
+                        className="w-full rounded-lg border border-white/[0.12] bg-[#0B0D15] px-3 py-2 text-sm text-white placeholder-[#6F7896] focus:border-[#7C3AED] focus:outline-none"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-xs font-medium text-[#C7CDE6]">Gender</span>
+                      <input
+                        type="text"
+                        list="gender-options"
+                        value={newForm.gender}
+                        onChange={(e) => setNewForm({ ...newForm, gender: e.target.value })}
+                        placeholder="e.g. Female"
+                        className="w-full rounded-lg border border-white/[0.12] bg-[#0B0D15] px-3 py-2 text-sm text-white placeholder-[#6F7896] focus:border-[#7C3AED] focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-[#C7CDE6]">Role</span>
+                    <input
+                      type="text"
+                      list="role-options"
+                      value={newForm.role}
+                      onChange={(e) => setNewForm({ ...newForm, role: e.target.value })}
+                      placeholder="Protagonist, Supporting, Antagonist..."
+                      className="w-full rounded-lg border border-white/[0.12] bg-[#0B0D15] px-3 py-2 text-sm text-white placeholder-[#6F7896] focus:border-[#7C3AED] focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-[#C7CDE6]">Personality</span>
+                    <textarea
+                      rows={2}
+                      value={newForm.personality}
+                      onChange={(e) => setNewForm({ ...newForm, personality: e.target.value })}
+                      placeholder="Traits, temperament, habits..."
+                      className="w-full rounded-lg border border-white/[0.12] bg-[#0B0D15] px-3 py-2 text-sm text-white placeholder-[#6F7896] focus:border-[#7C3AED] focus:outline-none"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-[#C7CDE6]">Appearance</span>
+                <textarea
+                  rows={2}
+                  value={newForm.appearance}
+                  onChange={(e) => setNewForm({ ...newForm, appearance: e.target.value })}
+                  placeholder="Hair, eyes, outfit, distinguishing features..."
+                  className="w-full rounded-lg border border-white/[0.12] bg-[#0B0D15] px-3 py-2 text-sm text-white placeholder-[#6F7896] focus:border-[#7C3AED] focus:outline-none"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-[#C7CDE6]">Description / Backstory</span>
+                <textarea
+                  rows={3}
+                  value={newForm.description}
+                  onChange={(e) => setNewForm({ ...newForm, description: e.target.value })}
+                  placeholder="Character history, motivation, and role in the story..."
+                  className="w-full rounded-lg border border-white/[0.12] bg-[#0B0D15] px-3 py-2 text-sm text-white placeholder-[#6F7896] focus:border-[#7C3AED] focus:outline-none"
+                />
+              </label>
+
+              {newImageError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200"
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400" />
+                  <span>{newImageError}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/[0.08] pt-4">
+                <button
+                  type="button"
+                  onClick={closeAddModal}
+                  disabled={creatingChar}
+                  className="rounded-lg border border-white/[0.12] px-4 py-2 text-xs font-medium text-[#C7CDE6] hover:bg-white/[0.06] disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingChar}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#7C3AED] px-5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#6D28D9] disabled:opacity-60"
+                >
+                  {creatingChar ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  {creatingChar ? 'Uploading & Saving...' : 'Save Character'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

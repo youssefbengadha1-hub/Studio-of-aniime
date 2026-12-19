@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   Download,
   Loader2,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -52,20 +53,27 @@ export function ProjectsView({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editingProject, setEditingProject] = useState<AnimeProject | null>(null);
 
-  // Create modal state
+  // Create / Edit modal state
   const [createMode, setCreateMode] = useState<'ai' | 'manual'>('ai');
   const [prompt, setPrompt] = useState('');
   const [title, setTitle] = useState('');
   const [logline, setLogline] = useState('');
   const [genre, setGenre] = useState<string>(GENRE_OPTIONS[0]);
   const [stylePreset, setStylePreset] = useState<string>(STYLE_PRESETS[0]);
+  const [statusValue, setStatusValue] = useState<AnimeProject['status']>('In Development');
   const [episodeCount, setEpisodeCount] = useState(12);
   const [synopsis, setSynopsis] = useState('');
   const [worldSetting, setWorldSetting] = useState('');
+  const [locations, setLocations] = useState('');
+  const [plotOutline, setPlotOutline] = useState('');
   const [themesText, setThemesText] = useState('');
+  const [coverImageUrl, setCoverImageUrl] = useState('');
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const modalOpen = showCreateModal || editingProject !== null;
 
   const filteredProjects = useMemo(() => {
     return projects.filter((p) => {
@@ -75,7 +83,8 @@ export function ProjectsView({
         !q ||
         p.title.toLowerCase().includes(q) ||
         p.genre.toLowerCase().includes(q) ||
-        p.logline.toLowerCase().includes(q);
+        p.logline.toLowerCase().includes(q) ||
+        p.id.toLowerCase().includes(q);
       return matchesStatus && matchesSearch;
     });
   }, [projects, search, statusFilter]);
@@ -89,17 +98,44 @@ export function ProjectsView({
     scenes: scenes.filter((s) => s.projectId === projectId).length,
   });
 
-  function resetCreateForm() {
+  function resetForm() {
     setPrompt('');
     setTitle('');
     setLogline('');
     setSynopsis('');
     setWorldSetting('');
+    setLocations('');
+    setPlotOutline('');
     setThemesText('');
+    setCoverImageUrl('');
     setGenre(GENRE_OPTIONS[0]);
     setStylePreset(STYLE_PRESETS[0]);
+    setStatusValue('In Development');
     setEpisodeCount(12);
     setCreateMode('ai');
+    setEditingProject(null);
+  }
+
+  function openEditModal(project: AnimeProject) {
+    setEditingProject(project);
+    setCreateMode('manual');
+    setTitle(project.title);
+    setLogline(project.logline);
+    setGenre(project.genre);
+    setStylePreset(project.stylePreset);
+    setStatusValue(project.status);
+    setEpisodeCount(project.episodeCount);
+    setSynopsis(project.synopsis);
+    setWorldSetting(project.worldSetting);
+    setLocations(project.locations ?? '');
+    setPlotOutline(project.plotOutline ?? '');
+    setThemesText(project.themes.join(', '));
+    setCoverImageUrl(project.coverImageUrl ?? '');
+  }
+
+  function closeModal() {
+    resetForm();
+    onCloseCreateModal();
   }
 
   async function handleGenerateStory() {
@@ -129,7 +165,7 @@ export function ProjectsView({
     }
   }
 
-  async function handleSaveNewProject(e: React.FormEvent) {
+  async function handleSaveProject(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) {
       onNotify('Give your anime project a title first.', 'error');
@@ -138,25 +174,33 @@ export function ProjectsView({
     setSaving(true);
     try {
       const saved = await api.saveProject({
+        ...(editingProject ? { id: editingProject.id, createdAt: editingProject.createdAt } : {}),
         title: title.trim(),
         logline: logline.trim(),
         genre,
         stylePreset,
         synopsis: synopsis.trim(),
         worldSetting: worldSetting.trim(),
+        locations: locations.trim(),
+        plotOutline: plotOutline.trim(),
         themes: themesText
           .split(',')
           .map((t) => t.trim())
           .filter(Boolean),
-        episodeCount: Number(episodeCount) || 12,
-        status: 'In Development',
-        coverImageUrl: null,
+        episodeCount: Math.max(1, Number(episodeCount) || 12),
+        status: statusValue,
+        coverImageUrl: coverImageUrl.trim() || null,
       });
       onProjectSaved(saved);
-      onSelectProject(saved.id, 'story');
-      resetCreateForm();
-      onCloseCreateModal();
-      onNotify(`Saved "${saved.title}" to your studio workspace.`);
+      if (!editingProject) {
+        onSelectProject(saved.id, 'story');
+      }
+      closeModal();
+      onNotify(
+        editingProject
+          ? `Updated "${saved.title}".`
+          : `Saved "${saved.title}" (${saved.id.slice(0, 12)}...).`,
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save project.', 'error');
     } finally {
@@ -190,7 +234,7 @@ export function ProjectsView({
                   {featured.title}
                 </h1>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#A8B0C8]">
-                  {featured.logline || featured.synopsis || 'Open this project to develop its story bible, cast, and episode scenes.'}
+                  {featured.logline || featured.synopsis || 'Open this project to develop its Story Bible, cast, and episode scenes.'}
                 </p>
               </div>
 
@@ -279,7 +323,7 @@ export function ProjectsView({
       {/* Filter & Search Toolbar */}
       <section className="space-y-4">
         <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
-          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#11131C] p-1 border border-white/[0.07]">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-white/[0.07] bg-[#11131C] p-1">
             {['All', ...PROJECT_STATUSES].map((status) => (
               <button
                 key={status}
@@ -365,12 +409,12 @@ export function ProjectsView({
                       </p>
                     </div>
 
-                    <div className="mt-5 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-3.5">
-                      <span className="font-mono text-xs text-[#8E96B2] tabular-nums">
+                    <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/[0.07] pt-3.5">
+                      <span className="truncate font-mono text-xs text-[#8E96B2] tabular-nums">
                         {s.characters} cast · {s.episodes} ep · {s.scenes} scn
                       </span>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         {confirmDeleteId === project.id ? (
                           <>
                             <button
@@ -392,7 +436,15 @@ export function ProjectsView({
                           <>
                             <button
                               type="button"
-                              onClick={() => onSelectProject(project.id, 'scenes')}
+                              onClick={() => openEditModal(project)}
+                              aria-label={`Edit ${project.title}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#9CA3BD] transition-colors hover:bg-white/[0.08] hover:text-white"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onSelectProject(project.id, 'story')}
                               className="whitespace-nowrap rounded-md bg-white/[0.05] px-2.5 py-1.5 text-xs font-medium text-[#E8EAF3] transition-colors hover:bg-[#3B82F6]/25 hover:text-white"
                             >
                               Open
@@ -417,49 +469,53 @@ export function ProjectsView({
         )}
       </section>
 
-      {/* New Project Modal */}
-      {showCreateModal && (
+      {/* Create / Edit Project Modal */}
+      {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-          onClick={() => onCloseCreateModal()}
+          onClick={closeModal}
           role="dialog"
           aria-modal="true"
-          aria-label="Create anime project"
+          aria-label={editingProject ? 'Edit anime project' : 'Create anime project'}
         >
           <form
-            onSubmit={handleSaveNewProject}
+            onSubmit={handleSaveProject}
             onClick={(e) => e.stopPropagation()}
             className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-white/[0.1] bg-[#11131C] p-6"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-display text-xl font-semibold text-white">
-                  Create New Anime Project
+                  {editingProject ? `Edit Project` : 'Create New Anime Project'}
                 </h2>
                 <p className="mt-1 text-sm text-[#8E96B2]">
-                  Draft an original concept with Gemini AI or start from a blank story bible.
+                  {editingProject
+                    ? `Project ID: ${editingProject.id}`
+                    : 'Draft an original concept with Gemini AI or start from a blank Story Bible.'}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-1 rounded-lg bg-[#0A0C14] p-1 border border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => setCreateMode('ai')}
-                  className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                    createMode === 'ai' ? 'bg-[#7C3AED] text-white' : 'text-[#8E96B2] hover:text-white'
-                  }`}
-                >
-                  AI Assisted
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCreateMode('manual')}
-                  className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                    createMode === 'manual' ? 'bg-[#252A40] text-white' : 'text-[#8E96B2] hover:text-white'
-                  }`}
-                >
-                  Manual
-                </button>
-              </div>
+              {!editingProject && (
+                <div className="flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0A0C14] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setCreateMode('ai')}
+                    className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                      createMode === 'ai' ? 'bg-[#7C3AED] text-white' : 'text-[#8E96B2] hover:text-white'
+                    }`}
+                  >
+                    AI Assisted
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreateMode('manual')}
+                    className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                      createMode === 'manual' ? 'bg-[#252A40] text-white' : 'text-[#8E96B2] hover:text-white'
+                    }`}
+                  >
+                    Manual
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="mt-6 space-y-4">
@@ -499,7 +555,7 @@ export function ProjectsView({
                   <input
                     type="number"
                     min={1}
-                    max={50}
+                    max={100}
                     value={episodeCount}
                     onChange={(e) => setEpisodeCount(Number(e.target.value))}
                     className="w-full rounded-lg border border-white/[0.1] bg-[#0B0D15] px-3 py-2 font-mono text-sm text-white tabular-nums focus:border-[#7C3AED] focus:outline-none"
@@ -507,7 +563,36 @@ export function ProjectsView({
                 </label>
               </div>
 
-              {createMode === 'ai' && (
+              {editingProject && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-[#A8B0C8]">Status</span>
+                    <select
+                      value={statusValue}
+                      onChange={(e) => setStatusValue(e.target.value as AnimeProject['status'])}
+                      className="w-full rounded-lg border border-white/[0.1] bg-[#0B0D15] px-3 py-2 text-sm text-white focus:border-[#7C3AED] focus:outline-none"
+                    >
+                      {PROJECT_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-[#A8B0C8]">Cover Image URL</span>
+                    <input
+                      type="text"
+                      value={coverImageUrl}
+                      onChange={(e) => setCoverImageUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full rounded-lg border border-white/[0.1] bg-[#0B0D15] px-3 py-2 text-sm text-white placeholder-[#6F7896] focus:border-[#7C3AED] focus:outline-none"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {!editingProject && createMode === 'ai' && (
                 <div className="space-y-3 rounded-lg border border-[#7C3AED]/25 bg-[#161829] p-4">
                   <label className="block space-y-1.5">
                     <span className="text-xs font-medium text-[#C4B5FD]">
@@ -599,10 +684,7 @@ export function ProjectsView({
             <div className="mt-6 flex items-center justify-end gap-3 border-t border-white/[0.08] pt-4">
               <button
                 type="button"
-                onClick={() => {
-                  resetCreateForm();
-                  onCloseCreateModal();
-                }}
+                onClick={closeModal}
                 className="whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium text-[#9CA3BD] transition-colors hover:text-white"
               >
                 Cancel
@@ -613,7 +695,7 @@ export function ProjectsView({
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-[#7C3AED] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#6D28D9] disabled:opacity-60"
               >
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                Save Project
+                {editingProject ? 'Save Changes' : 'Save Project'}
               </button>
             </div>
           </form>

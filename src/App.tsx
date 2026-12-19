@@ -6,8 +6,12 @@ import {
   FolderKanban,
   Images,
   Menu,
+  Palette,
   Plus,
+  Settings2,
+  Sparkles,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import type {
@@ -15,7 +19,9 @@ import type {
   AnimeEpisode,
   AnimeProject,
   AnimeScene,
+  MediaAsset,
   StudioWorkspace,
+  VideoRenderJob,
 } from './types';
 import { api } from './lib/api';
 import { ProjectsView } from './components/ProjectsView';
@@ -23,10 +29,61 @@ import { StoryView } from './components/StoryView';
 import { CharactersView } from './components/CharactersView';
 import { EpisodesView } from './components/EpisodesView';
 import { SceneEditorView } from './components/SceneEditorView';
+import { DrawingStudioView } from './components/DrawingStudioView';
 import { MediaLibraryView } from './components/MediaLibraryView';
+import { VideoEngineView } from './components/VideoEngineView';
+import { VideoGeneratorView } from './components/VideoGeneratorView';
+import { SmartCommandBar, type SmartCommandAction } from './components/SmartCommandBar';
 import { PreviewModal, type PreviewItem } from './components/PreviewModal';
 
-type SectionId = 'projects' | 'story' | 'characters' | 'episodes' | 'scenes' | 'media';
+type SectionId =
+  | 'projects'
+  | 'story'
+  | 'characters'
+  | 'episodes'
+  | 'scenes'
+  | 'drawing'
+  | 'media'
+  | 'video-studio'
+  | 'video-engine';
+
+const SECTION_PATHS: Record<SectionId, string> = {
+  projects: '/projects',
+  story: '/story-bible',
+  characters: '/characters',
+  episodes: '/episodes',
+  scenes: '/scenes',
+  drawing: '/drawing-studio',
+  media: '/media-vault',
+  'video-studio': '/video-studio',
+  'video-engine': '/video-engine',
+};
+
+function parseLocationState(): { section: SectionId; projectId: string | null } {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  const params = new URLSearchParams(window.location.search);
+  const projectId = params.get('project');
+
+  let section: SectionId = 'projects';
+  if (path === '/story-bible' || path === '/story') {
+    section = 'story';
+  } else if (path === '/characters') {
+    section = 'characters';
+  } else if (path === '/episodes') {
+    section = 'episodes';
+  } else if (path === '/scenes' || path === '/scene-editor') {
+    section = 'scenes';
+  } else if (path === '/drawing-studio' || path === '/drawing' || path === '/creation') {
+    section = 'drawing';
+  } else if (path === '/media-vault' || path === '/media') {
+    section = 'media';
+  } else if (path === '/video-studio' || path === '/video-generator' || path === '/ai-video') {
+    section = 'video-studio';
+  } else if (path === '/video-engine' || path === '/video-settings' || path === '/settings') {
+    section = 'video-engine';
+  }
+  return { section, projectId };
+}
 
 const NAV_ITEMS: Array<{ id: SectionId; label: string; icon: typeof FolderKanban }> = [
   { id: 'projects', label: 'Projects', icon: FolderKanban },
@@ -34,7 +91,10 @@ const NAV_ITEMS: Array<{ id: SectionId; label: string; icon: typeof FolderKanban
   { id: 'characters', label: 'Characters', icon: Users },
   { id: 'episodes', label: 'Episodes', icon: Film },
   { id: 'scenes', label: 'Scene Editor', icon: Clapperboard },
+  { id: 'drawing', label: 'Drawing Studio', icon: Palette },
+  { id: 'video-studio', label: 'AI Video', icon: Video },
   { id: 'media', label: 'Media Vault', icon: Images },
+  { id: 'video-engine', label: 'Video Engine', icon: Settings2 },
 ];
 
 export default function App() {
@@ -48,13 +108,71 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [section, setSection] = useState<SectionId>('projects');
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const initialLocation = useMemo(() => parseLocationState(), []);
+  const [section, setSection] = useState<SectionId>(initialLocation.section);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(initialLocation.projectId);
   const [focusedEpisodeId, setFocusedEpisodeId] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
+  const [commandBarOpen, setCommandBarOpen] = useState(false);
+  const [pendingSceneCommand, setPendingSceneCommand] = useState<{
+    prompt: string;
+    autoOpen: boolean;
+  } | null>(null);
+  const [pendingVideoCommand, setPendingVideoCommand] = useState<{
+    prompt: string;
+    mode?: 'text-to-video' | 'image-to-video';
+    imageUrl?: string | null;
+  } | null>(null);
   const [previewItem, setPreviewItem] = useState<PreviewItem | null>(null);
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+
+  function handleSmartCommandDispatch(result: {
+    action: SmartCommandAction;
+    exactPrompt: string;
+    language: 'ar' | 'ar-TN' | 'fr' | 'en' | 'other';
+  }) {
+    if (result.action === 'open_video_engine') {
+      setSection('video-engine');
+      return;
+    }
+    if (!activeProject) {
+      setSection('projects');
+      setShowCreateProjectModal(true);
+      notify('Create a project first to use that workspace.', 'error');
+      return;
+    }
+    switch (result.action) {
+      case 'generate_scene':
+        setPendingSceneCommand({ prompt: result.exactPrompt, autoOpen: true });
+        setSection('scenes');
+        break;
+      case 'edit_scene':
+        setSection('scenes');
+        break;
+      case 'create_character':
+        setSection('characters');
+        break;
+      case 'generate_drawing':
+        setSection('drawing');
+        break;
+      case 'create_episode':
+        setSection('episodes');
+        break;
+      case 'generate_video':
+        setPendingVideoCommand({ prompt: result.exactPrompt, mode: 'text-to-video' });
+        setSection('video-studio');
+        break;
+      case 'open_story':
+        setSection('story');
+        break;
+      case 'open_media':
+        setSection('media');
+        break;
+      default:
+        break;
+    }
+  }
 
   function notify(message: string, tone: 'success' | 'error' = 'success') {
     setToast({ message, tone });
@@ -90,6 +208,38 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    function handlePopState() {
+      const next = parseLocationState();
+      setSection(next.section);
+      if (next.projectId) {
+        setActiveProjectId(next.projectId);
+      }
+    }
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    const targetPath = SECTION_PATHS[section];
+    const params = new URLSearchParams(window.location.search);
+    const resolvedProjectId =
+      workspace.projects.find((p) => p.id === activeProjectId)?.id ??
+      workspace.projects[0]?.id ??
+      null;
+    if (resolvedProjectId) {
+      params.set('project', resolvedProjectId);
+    } else {
+      params.delete('project');
+    }
+    const query = params.toString();
+    const nextUrl = query ? `${targetPath}?${query}` : targetPath;
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [loading, section, activeProjectId, workspace.projects]);
 
   const activeProject = useMemo(
     () =>
@@ -199,6 +349,45 @@ export default function App() {
     }));
   }
 
+  function upsertMediaAsset(asset: MediaAsset) {
+    setWorkspace((prev) => {
+      const exists = prev.mediaAssets.some((m) => m.id === asset.id);
+      return {
+        ...prev,
+        mediaAssets: exists
+          ? prev.mediaAssets.map((m) => (m.id === asset.id ? asset : m))
+          : [asset, ...prev.mediaAssets],
+      };
+    });
+  }
+
+  function removeMediaAsset(id: string) {
+    setWorkspace((prev) => ({
+      ...prev,
+      mediaAssets: prev.mediaAssets.filter((m) => m.id !== id),
+    }));
+  }
+
+  function upsertRenderJob(job: VideoRenderJob) {
+    setWorkspace((prev) => {
+      const current = prev.renderJobs ?? [];
+      const exists = current.some((j) => j.id === job.id);
+      return {
+        ...prev,
+        renderJobs: exists
+          ? current.map((j) => (j.id === job.id ? job : j))
+          : [job, ...current],
+      };
+    });
+  }
+
+  function setRenderJobs(jobs: VideoRenderJob[]) {
+    setWorkspace((prev) => ({
+      ...prev,
+      renderJobs: jobs,
+    }));
+  }
+
   const currentNavLabel = NAV_ITEMS.find((n) => n.id === section)?.label ?? 'Projects';
 
   const sidebarContent = (
@@ -253,7 +442,7 @@ export default function App() {
         <nav className="space-y-1" aria-label="Studio navigation">
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
             const isActive = section === id;
-            const disabled = id !== 'projects' && !activeProject;
+            const disabled = id !== 'projects' && id !== 'video-engine' && !activeProject;
             return (
               <button
                 key={id}
@@ -349,17 +538,27 @@ export default function App() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setSection('projects');
-              setShowCreateProjectModal(true);
-            }}
-            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#2563EB]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            New Project
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCommandBarOpen(true)}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.12] bg-[#11131C] px-3 py-2 text-xs font-medium text-[#E8EAF3] transition-colors hover:border-[#7C3AED]/60 hover:text-white"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#A78BFA]" />
+              <span className="hidden sm:inline">Command</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSection('projects');
+                setShowCreateProjectModal(true);
+              }}
+              className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#2563EB]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Project
+            </button>
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 px-5 py-6 lg:px-8 lg:py-8">
@@ -389,6 +588,9 @@ export default function App() {
               scenes={workspace.scenes}
               activeProjectId={activeProject?.id ?? null}
               onSelectProject={(projectId, openTab) => {
+                if (projectId !== activeProjectId) {
+                  setFocusedEpisodeId(null);
+                }
                 setActiveProjectId(projectId);
                 if (openTab) setSection(openTab);
               }}
@@ -398,6 +600,18 @@ export default function App() {
               showCreateModal={showCreateProjectModal}
               onOpenCreateModal={() => setShowCreateProjectModal(true)}
               onCloseCreateModal={() => setShowCreateProjectModal(false)}
+            />
+          ) : section === 'video-engine' ? (
+            <VideoEngineView
+              projectId={activeProject?.id ?? null}
+              jobs={
+                activeProject
+                  ? (workspace.renderJobs ?? []).filter((j) => j.projectId === activeProject.id)
+                  : (workspace.renderJobs ?? [])
+              }
+              onJobsChanged={setRenderJobs}
+              onPreview={setPreviewItem}
+              onNotify={notify}
             />
           ) : !activeProject ? (
             <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#11131C]/60 p-12 text-center">
@@ -419,7 +633,12 @@ export default function App() {
           ) : section === 'story' ? (
             <StoryView
               project={activeProject}
+              characters={projectCharacters}
               onProjectSaved={upsertProject}
+              onMediaSaved={upsertMediaAsset}
+              onRenderJobUpdated={upsertRenderJob}
+              onOpenCharacters={() => setSection('characters')}
+              onOpenVideoEngine={() => setSection('video-engine')}
               onPreview={setPreviewItem}
               onNotify={notify}
             />
@@ -429,6 +648,9 @@ export default function App() {
               characters={projectCharacters}
               onCharacterSaved={upsertCharacter}
               onCharacterDeleted={removeCharacter}
+              onMediaSaved={upsertMediaAsset}
+              onRenderJobUpdated={upsertRenderJob}
+              onOpenVideoEngine={() => setSection('video-engine')}
               onPreview={setPreviewItem}
               onNotify={notify}
             />
@@ -440,10 +662,14 @@ export default function App() {
               scenes={projectScenes}
               onEpisodeSaved={upsertEpisode}
               onEpisodeDeleted={removeEpisode}
+              onMediaSaved={upsertMediaAsset}
+              onRenderJobUpdated={upsertRenderJob}
+              onOpenVideoEngine={() => setSection('video-engine')}
               onOpenEpisodeScenes={(epId) => {
                 setFocusedEpisodeId(epId);
                 setSection('scenes');
               }}
+              onPreview={setPreviewItem}
               onNotify={notify}
             />
           ) : section === 'scenes' ? (
@@ -453,23 +679,77 @@ export default function App() {
               characters={projectCharacters}
               scenes={projectScenes}
               initialEpisodeId={focusedEpisodeId}
+              initialCommandPrompt={pendingSceneCommand?.prompt ?? null}
+              autoOpenGenerateScene={pendingSceneCommand?.autoOpen ?? false}
+              onConsumeInitial={() => setPendingSceneCommand(null)}
               onSceneSaved={upsertScene}
               onSceneDeleted={removeScene}
               onEpisodeCreated={upsertEpisode}
+              onMediaSaved={upsertMediaAsset}
+              onRenderJobUpdated={upsertRenderJob}
+              onOpenDrawingStudio={() => setSection('drawing')}
+              onOpenVideoEngine={() => setSection('video-engine')}
+              onOpenVideoGenerator={(payload) => {
+                setPendingVideoCommand(payload);
+                setSection('video-studio');
+              }}
               onPreview={setPreviewItem}
+              onNotify={notify}
+            />
+          ) : section === 'video-studio' ? (
+            <VideoGeneratorView
+              project={activeProject}
+              episodes={projectEpisodes}
+              scenes={projectScenes}
+              characters={projectCharacters}
+              mediaAssets={workspace.mediaAssets}
+              renderJobs={(workspace.renderJobs ?? []).filter((j) => j.projectId === activeProject.id)}
+              initialPrompt={pendingVideoCommand?.prompt ?? null}
+              initialMode={pendingVideoCommand?.mode ?? null}
+              initialImageUrl={pendingVideoCommand?.imageUrl ?? null}
+              onConsumeInitial={() => setPendingVideoCommand(null)}
+              onMediaSaved={upsertMediaAsset}
+              onRenderJobUpdated={upsertRenderJob}
+              onOpenVideoEngine={() => setSection('video-engine')}
+              onPreview={setPreviewItem}
+              onNotify={notify}
+            />
+          ) : section === 'drawing' ? (
+            <DrawingStudioView
+              project={activeProject}
+              characters={projectCharacters}
+              episodes={projectEpisodes}
+              scenes={projectScenes}
+              mediaAssets={workspace.mediaAssets}
+              onMediaSaved={upsertMediaAsset}
+              onMediaDeleted={removeMediaAsset}
+              onProjectSaved={upsertProject}
+              onCharacterSaved={upsertCharacter}
+              onSceneSaved={upsertScene}
               onNotify={notify}
             />
           ) : (
             <MediaLibraryView
               project={activeProject}
+              episodes={projectEpisodes}
               characters={projectCharacters}
               scenes={projectScenes}
               mediaAssets={workspace.mediaAssets}
+              onMediaSaved={upsertMediaAsset}
+              onMediaDeleted={removeMediaAsset}
               onPreview={setPreviewItem}
+              onNotify={notify}
             />
           )}
         </main>
       </div>
+
+      {/* Multilingual Smart Command Bar */}
+      <SmartCommandBar
+        open={commandBarOpen}
+        onClose={() => setCommandBarOpen(false)}
+        onDispatch={handleSmartCommandDispatch}
+      />
 
       {/* Preview Lightbox */}
       <PreviewModal item={previewItem} onClose={() => setPreviewItem(null)} />

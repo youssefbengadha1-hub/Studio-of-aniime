@@ -1,25 +1,47 @@
 import { useEffect, useState } from 'react';
-import { Download, Loader2, Maximize2, RefreshCw, Save, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  Download,
+  Loader2,
+  Maximize2,
+  RefreshCw,
+  Save,
+  Sparkles,
+} from 'lucide-react';
 import {
   GENRE_OPTIONS,
   PROJECT_STATUSES,
   STYLE_PRESETS,
+  type AnimeCharacter,
   type AnimeProject,
+  type MediaAsset,
+  type VideoRenderJob,
 } from '../types';
-import { api } from '../lib/api';
+import { ApiError, api } from '../lib/api';
 import { MediaFrame } from './MediaFrame';
+import { VideoActionPanel } from './VideoActionPanel';
 import type { PreviewItem } from './PreviewModal';
 
 interface StoryViewProps {
   project: AnimeProject;
+  characters: AnimeCharacter[];
   onProjectSaved: (project: AnimeProject) => void;
+  onMediaSaved?: (asset: MediaAsset) => void;
+  onRenderJobUpdated?: (job: VideoRenderJob) => void;
+  onOpenCharacters: () => void;
+  onOpenVideoEngine?: () => void;
   onPreview: (item: PreviewItem) => void;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
 
 export function StoryView({
   project,
+  characters,
   onProjectSaved,
+  onMediaSaved,
+  onRenderJobUpdated,
+  onOpenCharacters,
+  onOpenVideoEngine,
   onPreview,
   onNotify,
 }: StoryViewProps) {
@@ -31,6 +53,8 @@ export function StoryView({
   const [episodeCount, setEpisodeCount] = useState(project.episodeCount);
   const [synopsis, setSynopsis] = useState(project.synopsis);
   const [worldSetting, setWorldSetting] = useState(project.worldSetting);
+  const [locations, setLocations] = useState(project.locations ?? '');
+  const [plotOutline, setPlotOutline] = useState(project.plotOutline ?? '');
   const [themesText, setThemesText] = useState(project.themes.join(', '));
   const [aiBrief, setAiBrief] = useState('');
   const [saving, setSaving] = useState(false);
@@ -46,6 +70,8 @@ export function StoryView({
     setEpisodeCount(project.episodeCount);
     setSynopsis(project.synopsis);
     setWorldSetting(project.worldSetting);
+    setLocations(project.locations ?? '');
+    setPlotOutline(project.plotOutline ?? '');
     setThemesText(project.themes.join(', '));
     setAiBrief('');
   }, [project]);
@@ -68,15 +94,17 @@ export function StoryView({
         episodeCount: Math.max(1, Number(episodeCount) || 1),
         synopsis: synopsis.trim(),
         worldSetting: worldSetting.trim(),
+        locations: locations.trim(),
+        plotOutline: plotOutline.trim(),
         themes: themesText
           .split(',')
           .map((t) => t.trim())
           .filter(Boolean),
       });
       onProjectSaved(updated);
-      onNotify('Story bible saved.');
+      onNotify('Story Bible saved.');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to save story bible.', 'error');
+      onNotify(err instanceof Error ? err.message : 'Failed to save Story Bible.', 'error');
     } finally {
       setSaving(false);
     }
@@ -131,6 +159,8 @@ export function StoryView({
           episodeCount,
           synopsis,
           worldSetting,
+          locations,
+          plotOutline,
           themes: themesText
             .split(',')
             .map((t) => t.trim())
@@ -168,7 +198,14 @@ export function StoryView({
       onNotify('Rendering series cover art via Magic Hour...');
       await pollCoverJob(job.jobId, prompt);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Cover generation failed.', 'error');
+      if (err instanceof ApiError && err.code === 'MAGIC_HOUR_INSUFFICIENT_CREDITS') {
+        onNotify(
+          'Magic Hour is connected, but has insufficient credits to render cover art. Add credits in Magic Hour or set a Cover Image URL in Projects > Edit.',
+          'error',
+        );
+      } else {
+        onNotify(err instanceof Error ? err.message : 'Cover generation failed.', 'error');
+      }
     } finally {
       setGeneratingCover(false);
     }
@@ -185,8 +222,9 @@ export function StoryView({
           <div>
             <h2 className="font-display text-xl font-semibold text-white">Story Bible</h2>
             <p className="mt-0.5 text-sm text-[#8E96B2]">
-              Define the core premise, world rules, tone, and themes for this series.
+              Manage story, characters, world setting, locations, and plot outline for this series.
             </p>
+            <p className="mt-1 font-mono text-[11px] text-[#6F7896]">ID: {project.id}</p>
           </div>
           <div className="flex items-center gap-2">
             <a
@@ -289,7 +327,7 @@ export function StoryView({
         <label className="block space-y-1.5">
           <span className="text-xs font-medium text-[#A8B0C8]">Series Synopsis</span>
           <textarea
-            rows={5}
+            rows={4}
             value={synopsis}
             onChange={(e) => setSynopsis(e.target.value)}
             className="w-full rounded-lg border border-white/[0.1] bg-[#0B0D15] px-3.5 py-2.5 text-sm leading-relaxed text-white focus:border-[#7C3AED] focus:outline-none"
@@ -307,6 +345,28 @@ export function StoryView({
         </label>
 
         <label className="block space-y-1.5">
+          <span className="text-xs font-medium text-[#A8B0C8]">Key Locations</span>
+          <textarea
+            rows={2}
+            value={locations}
+            onChange={(e) => setLocations(e.target.value)}
+            placeholder="List main locations, districts, landmarks, or settings..."
+            className="w-full rounded-lg border border-white/[0.1] bg-[#0B0D15] px-3.5 py-2.5 text-sm leading-relaxed text-white placeholder-[#6F7896] focus:border-[#7C3AED] focus:outline-none"
+          />
+        </label>
+
+        <label className="block space-y-1.5">
+          <span className="text-xs font-medium text-[#A8B0C8]">Main Plot & Story Arcs</span>
+          <textarea
+            rows={3}
+            value={plotOutline}
+            onChange={(e) => setPlotOutline(e.target.value)}
+            placeholder="Outline Act I, Act II, Act III or major season twists..."
+            className="w-full rounded-lg border border-white/[0.1] bg-[#0B0D15] px-3.5 py-2.5 text-sm leading-relaxed text-white placeholder-[#6F7896] focus:border-[#7C3AED] focus:outline-none"
+          />
+        </label>
+
+        <label className="block space-y-1.5">
           <span className="text-xs font-medium text-[#A8B0C8]">Themes (comma separated)</span>
           <input
             type="text"
@@ -317,7 +377,7 @@ export function StoryView({
         </label>
       </form>
 
-      {/* Right Rail: Cover Preview + Gemini Story Refiner */}
+      {/* Right Rail: Cover Preview + Cast Overview + Gemini Story Refiner */}
       <aside className="space-y-6 xl:col-span-4">
         <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#11131C]">
           <div className="relative">
@@ -368,6 +428,84 @@ export function StoryView({
               {generatingCover ? 'Rendering Cover...' : 'Generate Key Visual'}
             </button>
           </div>
+        </div>
+
+        {/* Series Teaser / Trailer Video */}
+        <VideoActionPanel
+          projectId={project.id}
+          targetType="project"
+          targetId={project.id}
+          targetTitle={`${title || project.title} Teaser Trailer`}
+          prompt={`${title || project.title}. ${logline || synopsis}. ${worldSetting}. ${stylePreset} anime teaser trailer.`.trim()}
+          posterUrl={project.coverImageUrl}
+          videoUrl={project.trailerVideoUrl ?? null}
+          imageRefUrl={project.coverImageUrl}
+          heading="Series Teaser Video"
+          description="Render with auto-fallback providers, upload an MP4/WebM/MOV clip, or attach a video URL."
+          uploadFolder="projects"
+          onVideoAttached={(url, job, asset) => {
+            onProjectSaved({ ...project, trailerVideoUrl: url, updatedAt: new Date().toISOString() });
+            onRenderJobUpdated?.(job);
+            if (asset) onMediaSaved?.(asset);
+          }}
+          onJobUpdated={onRenderJobUpdated}
+          onOpenVideoEngine={onOpenVideoEngine}
+          onPreview={onPreview}
+          onNotify={onNotify}
+        />
+
+        {/* Connected Characters Overview */}
+        <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#11131C] p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-sm font-semibold text-white">
+              Characters ({characters.length})
+            </h3>
+            <button
+              type="button"
+              onClick={onOpenCharacters}
+              className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-[#9B8CFF] hover:text-white"
+            >
+              Manage
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {characters.length === 0 ? (
+            <p className="text-xs text-[#8E96B2]">
+              No characters added to this series yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {characters.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={onOpenCharacters}
+                  className="flex w-full items-center gap-3 py-2 text-left text-xs transition-colors hover:text-white"
+                >
+                  <div className="h-9 w-8 shrink-0 overflow-hidden rounded-md bg-[#0B0D15]">
+                    {c.imageUrl ? (
+                      <img
+                        src={c.imageUrl}
+                        alt={c.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold text-[#7D86A6]">
+                        {c.name.slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-[#E8EAF3]">{c.name}</p>
+                    <p className="truncate text-[11px] text-[#8E96B2]">
+                      {c.role}
+                      {c.gender ? ` · ${c.gender}` : ''}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="space-y-4 rounded-xl border border-white/[0.08] bg-[#11131C] p-5">
