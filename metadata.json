@@ -1,0 +1,6 @@
+{
+  "name": "Anime Studio AI",
+  "description": "Create original anime stories, characters, scenes, and episodes with Google Gemini AI, Magic Hour media generation, Neon PostgreSQL persistence, and Vercel Blob storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
